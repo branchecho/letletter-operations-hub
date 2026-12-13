@@ -1,11 +1,12 @@
 import { build } from "vite";
 import { writeFile } from "node:fs/promises";
-const [bundle] = await build({
+const result = await build({
   build: {
     write: false,
     rollupOptions: { output: { inlineDynamicImports: true } },
   },
 });
+const bundle = Array.isArray(result) ? result[0] : result;
 const js = bundle.output.find((x) => x.type === "chunk").code;
 const css = bundle.output.find((x) => x.fileName.endsWith(".css")).source;
 await writeFile(
