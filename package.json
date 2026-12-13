@@ -1,0 +1,33 @@
+{
+  "name": "letletter-operations-hub",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "lint": "biome lint src --diagnostic-level=error",
+    "test": "tsx --test tests/unit.ts",
+    "typecheck": "tsc --noEmit",
+    "browser": "node tests/browser.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.0",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "recharts": "^2.15.0",
+    "write-excel-file": "^2.3.10"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.2.4",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "playwright-core": "1.55",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.16",
+    "typescript": "~5.7.3",
+    "vite": "^6.4.0"
+  },
+  "version": "1.0.0"
+}

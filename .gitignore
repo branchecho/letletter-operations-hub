@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env*
+!.env.example
+__pycache__/
+supabase/.temp/
+
+*.zip
+LetLetter.html
+*.log
+*.pem
+*.key
