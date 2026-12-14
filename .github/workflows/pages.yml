@@ -17,8 +17,14 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npm run build
-      - run: npm run lint && npm test
+      - run: |
+          node -e "if(process.env.VITE_SUPABASE_URL!=='https://yqdmbgfmjzlwvkvxkqev.supabase.co'||!/^sb_publishable_[a-zA-Z0-9_-]+$/.test(process.env.VITE_SUPABASE_PUBLISHABLE_KEY))process.exit(1)"
+          npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_DATA_MODE: demo
+      - run: npm run lint && npm test && npm run test:rls
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

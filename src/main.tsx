@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { createClient } from "@supabase/supabase-js";
+import { Auth } from "./Auth";
 import {
   LayoutDashboard,
   Package,
@@ -22,11 +22,6 @@ import { menu, products, defaults, platforms, type Task } from "./model";
 import { Table } from "./Table";
 import "./style.css";
 import "./compact.css";
-const env = import.meta.env;
-const db =
-  env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
-    ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY)
-    : null;
 const icons = [
   LayoutDashboard,
   Package,
@@ -39,77 +34,6 @@ const icons = [
   CircleAlert,
 ];
 const now = new Date().toLocaleString("zh-CN");
-function Auth() {
-  const [user, U] = useState(""),
-    [msg, M] = useState("");
-  useEffect(() => {
-    const sub = db?.auth.onAuthStateChange((_, s) => U(s?.user.id || ""));
-    return () => sub?.data.subscription.unsubscribe();
-  }, []);
-  if (env.VITE_DATA_MODE === "live" && (!db || user))
-    return (
-      <section>
-        真实数据模式 ·{" "}
-        {db ? "未连接，业务接口待接入" : "认证未配置，访问已关闭"}
-        {db && (
-          <button type="button" onClick={() => db.auth.signOut()}>
-            退出登录
-          </button>
-        )}
-      </section>
-    );
-  if (user)
-    return (
-      <App
-        key={user}
-        user={user}
-        logout={() => {
-          if (db) void db.auth.signOut();
-          else U("");
-        }}
-      />
-    );
-  return (
-    <div className="login">
-      <section>
-        <h1>LetLetter</h1>
-        <p>Operations Hub · 运营管理平台</p>
-        {db ? (
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const data = new FormData(e.currentTarget);
-              const { error } = await db.auth.signInWithPassword({
-                email: String(data.get("email")),
-                password: String(data.get("password")),
-              });
-              M(error ? "登录失败，请检查账号及网络" : "");
-            }}
-          >
-            <input required type="email" name="email" placeholder="邮箱" />
-            <input
-              required
-              type="password"
-              name="password"
-              placeholder="密码"
-            />
-            <button type="submit" className="primary">
-              登录
-            </button>
-            {msg}
-          </form>
-        ) : (
-          <>
-            <p>演示数据 · 仅保存在当前浏览器</p>
-            <button type="button" className="primary" onClick={() => U("demo")}>
-              进入演示工作台 →
-            </button>
-          </>
-        )}
-      </section>
-    </div>
-  );
-}
 function useSaved<T>(k: string, initial: T): [T, (v: T) => void] {
   const [v, set] = useState<T>(
     () => JSON.parse(localStorage.getItem(k) ?? "null") ?? initial,
@@ -144,7 +68,7 @@ function App({ user, logout }: { user: string; logout: () => void }) {
     [history, H] = useSaved<Task[]>(user + "history", []);
   const [draft, E] = useState<Task | null>(null),
     [settings, S] = useSaved<Record<string, string>>(user + "settings", {});
-  const [fold, F] = useSaved("fold", false),
+  const [fold, F] = useSaved(user + "fold", false),
     [flags, setFlags] = useSaved<Flags>(user + "issues", {});
   const list = products.map((p) => ({ ...p, value: score(p, weights) }));
 
@@ -495,4 +419,10 @@ function App({ user, logout }: { user: string; logout: () => void }) {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<Auth />);
+createRoot(document.getElementById("root")!).render(
+  <Auth>
+    {(id, logout) => (
+      <App key={id} user={"ll:v1:demo:" + id + ":"} logout={logout} />
+    )}
+  </Auth>,
+);

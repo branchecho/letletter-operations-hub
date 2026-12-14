@@ -1,3 +1,6 @@
+> **共享项目警告** 旧版 supabase/migrations 不适用于共享库。不要运行旧脚本或 db push。仅先执行 [只读清单](v1.1/01-readonly.sql)。
+> V1.1 未发布 · [审计](v1.1/audit.md) · [认证设计](v1.1/design.md) · [版本记录](v1.1/CHANGELOG.md)
+
 # LetLetter Operations Hub v1.0.0
 
 ## 边界
@@ -15,5 +18,9 @@ React + TypeScript + Vite 单店站点。main.tsx 保留登录、路由、任务
  
 ## 权限及接入
 
-公开构建只运行演示。真实模式关闭业务读取，接入前需要 Auth、角色控制、RLS、审计与服务端令牌管理。先执行 001，再执行 002。新增 operation_issues 与 optimization_windows，扩展 integration_settings 时间字段。没有任何前端写策略。同步服务仅使用只读外部权限，日志只存脱敏错误分类。定时任务不可把密钥写入构建、缓存、产物或日志。
+公开构建只运行演示。真实模式关闭业务读取，接入前需要 Auth、角色控制、RLS、审计与服务端令牌管理。旧版脚本仅作历史参考。新增 operation_issues 与 optimization_windows，扩展 integration_settings 时间字段。没有任何前端写策略。同步服务仅使用只读外部权限，日志只存脱敏错误分类。定时任务不可把密钥写入构建、缓存、产物或日志。
 
+
+## V1.1 本地候选版
+
+业务界面在 Auth 通过 getUser 和 ll_access 验证后挂载。ll-v1-auth 用于普通会话，ll-v1-recovery 仅跨标签保存 PKCE 校验值，恢复会话仅存内存。演示数据使用 ll:v1:demo:<uid>: 前缀。旧记录保留原位。参见 [第四阶段操作单](v1.1/phase4.md)。

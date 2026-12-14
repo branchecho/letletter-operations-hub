@@ -1,0 +1,67 @@
+.login .account {
+  width: min(420px, 94vw);
+  box-shadow: 0 16px 60px #50247312;
+  border-radius: 20px;
+}
+.account h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 30px;
+}
+.account > p {
+  color: #726983;
+  margin: 4px 0 22px;
+}
+.account form {
+  gap: 14px;
+  text-align: left;
+}
+.account label {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  grid-template-columns: 1fr;
+  font-weight: 500;
+}
+.account input {
+  width: 100%;
+  padding: 10px 40px 10px 12px;
+  font-size: 15px;
+}
+.account input:focus {
+  outline: 2px solid #7836b4;
+}
+.account .eye {
+  justify-self: end;
+  margin: -55px 4px 14px 0;
+  display: flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+}
+.account .primary {
+  padding: 10px;
+  font-size: 15px;
+}
+.account .link {
+  justify-self: end;
+  border: 0;
+  padding: 0;
+}
+.account small {
+  display: block;
+  margin-top: 20px;
+}
+.account output {
+  color: #7236a0;
+  background: #f6f0fb;
+  padding: 9px;
+  border-radius: 8px;
+  margin: 12px 0;
+}
+
+.account output {
+  display: block;
+}

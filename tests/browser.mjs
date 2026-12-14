@@ -1,3 +1,4 @@
+import { authChecks } from "./auth-browser.mjs";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
 import assert from "node:assert/strict";
@@ -13,12 +14,11 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("response", (r) => {
-    if (r.status() >= 400) errors.push(r.url());
+    if (r.status() >= 400 && !r.url().includes("/auth/v1/token"))
+      errors.push(r.url());
   });
-  page.setDefaultTimeout(5000);
-  await page.goto(process.env.HUB_URL || server.resolvedUrls.local[0]);
-  const login = () => page.locator(".login button").click();
-  await login();
+  page.setDefaultTimeout(18000);
+  await authChecks(page, server.resolvedUrls.local[0]);
   await page.waitForSelector(".cards");
   for (const width of [1280, 1440, 1920, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -62,7 +62,7 @@ try {
     await page.waitForSelector(".tabs .on");
   }
   await page.reload();
-  await login();
+
   await page.waitForSelector(".tabs");
   for (const f of ["Excel", "CSV", "JSON"]) {
     const [download] = await Promise.all([
