@@ -2,6 +2,11 @@ name: Pages
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/workflows/pages.yml'
+      - '.github/workflows/shopify-check.yml'
+      - 'scripts/shopify_check.py'
+      - 'tests/test_shopify_check.py'
   workflow_dispatch:
 permissions:
   contents: read
