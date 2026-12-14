@@ -1,8 +1,5 @@
 name: Shopify catalog sync
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/collect.yml']
   workflow_dispatch:
     inputs:
       full:
@@ -47,7 +44,7 @@ jobs:
             *) echo "::error::Sync failed"; exit 1 ;;
           esac
         env:
-          FULL_SYNC: ${{ github.event_name == 'push' || inputs.full || 'false' }}
+          FULL_SYNC: ${{ inputs.full || 'false' }}
           SHOPIFY_SHOP_DOMAIN: ${{ vars.SHOPIFY_SHOP_DOMAIN }}
           SHOPIFY_API_VERSION: ${{ vars.SHOPIFY_API_VERSION }}
           SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
