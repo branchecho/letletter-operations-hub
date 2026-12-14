@@ -58,7 +58,7 @@ def request(path, body, headers, graphql=False):
             raise Failure('RETRY_LIMIT')
 
 
-def run():
+def connect(require_objects=False):
     env = os.environ
     require(env.get('SHOPIFY_SHOP_DOMAIN') == DOMAIN and
             env.get('SHOPIFY_API_VERSION') == VERSION, 'CONFIG_MISMATCH')
@@ -67,19 +67,27 @@ def run():
     auth = request('/admin/oauth/access_token', urlencode(dict(
         grant_type='client_credentials', client_id=cid, client_secret=secret)),
         {'Content-Type': 'application/x-www-form-urlencoded'})
-    require(auth.get('access_token') and auth.get('scope') == 'read_products', 'SCOPE_MISMATCH')
+    scopes = set(auth.get('scope', '').split(','))
+    require(auth.get('access_token') and 'read_products' in scopes and
+            scopes <= {'read_products', 'read_metaobjects'}, 'SCOPE_MISMATCH')
+    require(not require_objects or 'read_metaobjects' in scopes, 'MISSING_READ_METAOBJECTS')
 
-    def query(document):
+    def query(document, variables=None):
         return request('/admin/api/' + VERSION + '/graphql.json',
-                       json.dumps({'query': document}),
+                       json.dumps({'query': document, 'variables': variables or {}}),
                        {'Content-Type': 'application/json',
                         'X-Shopify-Access-Token': auth['access_token']}, True)
 
     result = query(IDENTITY)
     require(result['shop']['myshopifyDomain'] == DOMAIN, 'WRONG_STORE')
     require({s['handle'] for s in result['currentAppInstallation']['accessScopes']} ==
-            {'read_products'}, 'UNEXPECTED_GRANT')
+            scopes, 'UNEXPECTED_GRANT')
     print('PASS store, API version and read_products')
+    return query
+
+
+def run():
+    query = connect()
     rows = query(PRODUCTS)['products']['nodes']
     require(0 < len(rows) <= 5, 'NO_SAMPLE')
     for row in rows:
