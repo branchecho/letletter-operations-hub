@@ -7,6 +7,10 @@ on:
       - '.github/workflows/shopify-check.yml'
       - 'scripts/shopify_check.py'
       - 'tests/test_shopify_check.py'
+      - '.github/workflows/collect.yml'
+      - 'scripts/**'
+      - 'tests/test_*.py'
+      - 'docs/v1.2/**'
   workflow_dispatch:
 permissions:
   contents: read
