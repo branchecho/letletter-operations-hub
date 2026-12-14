@@ -93,7 +93,8 @@ if __name__=="__main__":
                 args.get("port")=="5432" and args.get("dbname")=="postgres" and args.get("password"),"INVALID_CONNECTION")
         stage="CONNECTION"
         with psycopg.connect(**args,autocommit=True,
-                              sslrootcert="system",sslmode="verify-full",connect_timeout=15) as db:
+                              sslrootcert=os.path.join(os.environ["RUNNER_TEMP"],"supabase.crt"),
+                              sslmode="verify-full",connect_timeout=15) as db:
             require(db.info.user.split('.')[0]=='ll_collector','INVALID_ROLE')
             stage="PERMISSIONS"
             db.execute("set role ll_sync")

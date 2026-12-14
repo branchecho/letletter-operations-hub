@@ -32,6 +32,8 @@ jobs:
       - if: github.event_name != 'schedule' || vars.LL_SYNC_ENABLED == 'true'
         run: |
           python -m pip install --only-binary=:all: 'psycopg[binary]==3.2.12'
+          curl --fail --silent --show-error --retry 3 --proto '=https' 'https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt' -o "$RUNNER_TEMP/supabase.crt"
+          echo "700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7  $RUNNER_TEMP/supabase.crt" | sha256sum --check --status
       - name: Read Shopify and reconcile private catalog
         if: github.event_name != 'schedule' || vars.LL_SYNC_ENABLED == 'true'
         shell: bash
