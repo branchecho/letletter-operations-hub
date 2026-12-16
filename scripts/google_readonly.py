@@ -33,11 +33,14 @@ def _exchange(expected, form):
         conn.close()
 
 
-def refresh(source, config):
+def refresh(source, config, *, require_long_term=False):
     if source not in SCOPES or config["source"] != source:
         raise ValueError("SOURCE")
     form = {k: config[k] for k in ("client_id","client_secret","refresh_token")}
-    return exchange(source, dict(form, grant_type="refresh_token"))["access_token"]
+    data = exchange(source, dict(form, grant_type="refresh_token"))
+    if require_long_term and ("refresh_token_expires_in" in data or int(data.get("expires_in", 0)) < 300):
+        raise ValueError("TIME_LIMITED_GRANT")
+    return data["access_token"]
 
 
 def callback(path, state):

@@ -5,7 +5,7 @@ import os
 import re
 import time
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode
+from urllib.parse import urlencode, quote
 from . import merchant, search, analytics, pinterest
 from .transport import https
 
@@ -20,6 +20,11 @@ class API:
         self.samples=samples
 
     def __call__(self,path,body=None):
+        if self.host == SOURCES["merchant"][1]:
+            allowed = (r"(?:accounts/v1/accounts/[0-9]+|products/v1/accounts/[0-9]+/products(?:\?.*)?)"
+                       if body is None else r"reports/v1/accounts/[0-9]+/reports:search")
+            if not re.fullmatch(allowed,path):
+                raise ValueError("MERCHANT_PATH")
         if body is not None and not path.endswith((":search",":runReport","/searchAnalytics/query",":inspect")):
             raise ValueError("NOT_REPORT")
         for attempt in range(5):
@@ -89,24 +94,51 @@ def run(db,source,resource,api):
         raise
 
 
-def authorized_api(source):
+def authorized_api(source, *, verify=False):
     samples=[s for s in os.getenv("INSPECT_URLS","").splitlines() if s.startswith("https://letletter.com/products/")]
     token=os.environ.get("CHANNEL_TOKEN")
-    if os.getenv("GOOGLE_AUTH_MODE")=="oauth":
+    mode=os.getenv("GOOGLE_AUTH_MODE")
+    if source=="merchant" and mode!="wif":
+        raise ValueError("MERCHANT_WIF_REQUIRED")
+    if mode=="oauth":
         from .google_readonly import refresh
-        token=refresh(source,json.loads(os.environ["GOOGLE_OAUTH_JSON"]))
+        token=refresh(source,json.loads(os.environ["GOOGLE_OAUTH_JSON"]),require_long_term=verify)
+    elif source!="pinterest" and mode!="wif":
+        raise ValueError("AUTH_MODE")
     if not token:
         raise ValueError()
     return API(source,token,samples)
 
 
+def verify_access(source, resource, api):
+    day=(datetime.now(timezone.utc).date()-timedelta(days=3)).isoformat()
+    if source=="analytics":
+        analytics.verify_site(api,resource,"yesterday")
+    elif source=="search":
+        path="webmasters/v3/sites/"+quote(resource,safe="")
+        if api(path).get("permissionLevel") not in ("siteOwner","siteFullUser","siteRestrictedUser"):
+            raise ValueError("SITE_ACCESS")
+        api(path+"/searchAnalytics/query",dict(startDate=day,endDate=day,rowLimit=1))
+    elif source=="merchant":
+        base="accounts/"+resource
+        if api("accounts/v1/"+base).get("name")!=base:
+            raise ValueError("ACCOUNT")
+        api("products/v1/"+base+"/products?pageSize=1")
+        next(merchant.organic(api,base,day,day,{}),None)
+    else:
+        raise ValueError("SOURCE")
+
+
 def main():
-    import psycopg
-    from psycopg.conninfo import conninfo_to_dict
     source=os.environ["CHANNEL"]
     resource=os.environ.get("RESOURCE_ID","")
     if source not in SOURCES or (source in ("merchant","analytics") and not resource.isdigit()):
         raise ValueError()
+    if os.getenv("VERIFY_ONLY")=="true":
+        verify_access(source,resource,authorized_api(source,verify=True))
+        return
+    import psycopg
+    from psycopg.conninfo import conninfo_to_dict
     args=conninfo_to_dict(os.environ["CHANNEL_DB_URL"])
     if (set(args)!={"host","user","port","dbname","password"} or args["user"]!="ll_"+source+".yqdmbgfmjzlwvkvxkqev"
         or args["port"]!="5432" or args["dbname"]!="postgres"
