@@ -135,9 +135,8 @@ def main():
     else:
         if not args.resource.isdigit():
             raise ValueError()
-        api("v1beta/properties/"+args.resource+":runReport",
-            dict(dateRanges=[dict(startDate="7daysAgo",endDate="yesterday")],
-                 metrics=[dict(name="sessions")],limit="1"))
+        from .analytics import verify_site
+        verify_site(api,args.resource,"yesterday")
     print("Read-only resource check passed.")
     if args.save_to_github:
         subprocess.run(["gh","secret","set","GOOGLE_OAUTH_JSON","--repo",

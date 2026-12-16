@@ -8,6 +8,9 @@ class Fake(API):
         self.samples=[]
     def __call__(self,path,body=None):
         if "runReport" in path:
+            if body["dimensions"]==[{"name":"hostName"}]:
+                return {"rows":[{"dimensionValues":[{"value":"letletter.com"}],"metricValues":[{"value":"1"}]}]}
+            assert "hostName" in str(body["dimensionFilter"])
             return {"rowCount":0}
         if "searchAnalytics" in path:
             return {"rows":[]}
@@ -25,6 +28,12 @@ class Fake(API):
 
 
 class Reports(unittest.TestCase):
+    def test_unknown_property(self):
+        for host in ("other.invalid","notletletter.com","letletter.com.invalid","(not set)"):
+            def wrong(*args):
+                return {"rows":[{"dimensionValues":[{"value":host}],"metricValues":[{"value":"50"}]}]}
+            with self.assertRaisesRegex(ValueError,"SITE_NOT_VERIFIED"):
+                list(analytics.read(wrong,"1","a","b"))
     def test_organic_sparse_period(self):
         class Sparse(Fake):
             def pages(self,*args):
