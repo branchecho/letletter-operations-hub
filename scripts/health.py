@@ -24,17 +24,23 @@ def assess(p, cfg, duplicates):
         group[i].append((weight, code, ok, reason, fix))
 
     check(0,6,"title",title,"标题为空","补充英文商品名")
-    if known:
+    if title and known:
         check(0,6,"keyword",kind in title.lower(),"标题缺少分类关键词","补充 "+kind)
-    if letter and known:
+    if title and letter and known:
         check(0,4,"size",re.search(r'\d+\s*(?:inches|inch|in\b|mm|cm|")',title,re.I),"标题未识别尺寸单位","核实字高并标注尺寸和单位")
-    if iron:
-        check(0,4,"iron",re.search("iron-on",title,re.I),"热贴标题缺少 Iron-On","确认背胶后使用 Iron-On")
+    if title and iron:
+        check(0,4,"iron",re.search(r"\biron[ -]?on\b",title,re.I),"热贴标题缺少 Iron-On","确认背胶后使用 Iron-On")
     check(1,8,"body",desc,"无描述","补充英文正文")
-    check(1,6,"detail",len(desc)>=cfg.get("description_min",80),"描述较短","补充尺寸和材质说明")
-    check(1,6,"usage",re.search(r"apply|use|attach|sew|iron|stick|hang",desc,re.I),"未识别使用说明","补充安装或使用方法")
+    if desc:
+        check(1,6,"detail",len(desc)>=cfg.get("description_min",80),"描述较短","补充尺寸和材质说明")
+        check(1,6,"usage",re.search(r"apply|use|attach|sew|iron|stick|hang",desc,re.I),"未识别使用说明","补充安装或使用方法")
+    reviews=[]
     for k in ("title","description"):
-        check(2,10,"seo_"+k,(p["seo"][k] or "").strip(),"SEO "+k+" 缺失","补充独立搜索文案")
+        if (p["seo"][k] or "").strip():
+            check(2,10,"seo_"+k,bool(re.sub(r"<[^>]*>", "",p["seo"][k]).strip()),"SEO 文案没有可见文本","补充可见的搜索文案")
+        else:
+            reviews.append(dict(code="seo_"+k,points=0,current=None,status="待复核",
+                reason="未单独设置 SEO "+k,fix="核对实际页面默认文案，再决定是否补充"))
     check(3,7,"images",p["media"],"无可用图片","添加商品主图")
     for i,m in enumerate(p["media"]):
         check(3,8/len(p["media"]),"alt_"+m["id"],(m["alt"] or "").strip(),f"第 {i+1} 张图片无 ALT","补充款式及颜色描述")
@@ -69,6 +75,9 @@ def assess(p, cfg, duplicates):
     for limit,checks in zip(weights,group):
         for weight,code,ok,reason,fix in checks:
             if not ok:
+                if code in ("size","usage","keyword"):
+                    reviews.append(dict(code=code,points=0,current=current[code],status="待复核",reason=reason,fix=fix))
+                    continue
                 loss=weight*limit/sum(x[0] for x in checks)
                 total+=loss
                 if code in details:
@@ -78,6 +87,7 @@ def assess(p, cfg, duplicates):
                     value=current.get(code)
                     issues.append(dict(code=code,points=round(loss,2),reason=reason,fix=fix,current=value,
                                        status="字段值不规范" if value else "字段缺失"))
+    results.extend(reviews)
     incomplete=any(r["status"]=="API读取失败" for r in results)
     if incomplete:
         issues.extend(r for r in results if r["status"]=="API读取失败")
