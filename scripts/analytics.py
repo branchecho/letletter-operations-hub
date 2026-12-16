@@ -1,5 +1,19 @@
 """GA4 aggregate reports. Keep user, item and event scopes separate."""
+HOSTS = ("letletter.com", "www.letletter.com")
+
+
+def verify_site(api, resource, end):
+    result = api("v1beta/properties/"+resource+":runReport", dict(
+        dateRanges=[dict(startDate="90daysAgo",endDate=end)],
+        dimensions=[dict(name="hostName")],metrics=[dict(name="screenPageViews")],
+        limit="1000"))
+    if not any(row["dimensionValues"][0]["value"].lower() in HOSTS
+               and int(row["metricValues"][0]["value"]) > 0 for row in result.get("rows",[])):
+        raise ValueError("SITE_NOT_VERIFIED")
+
+
 def read(api, resource, start, end):
+    verify_site(api,resource,end)
     traffic="totalUsers sessions screenPageViews engagedSessions engagementRate"
     reports={"":traffic+" ecommercePurchases purchaseRevenue","country":traffic,
         "deviceCategory":traffic,"landingPage":traffic,"pagePath":"screenPageViews",
@@ -14,9 +28,12 @@ def read(api, resource, start, end):
                 dimensions=[dict(name=k) for k in dims],metrics=[dict(name=k) for k in names],
                 orderBys=[dict(dimension=dict(dimensionName=k)) for k in dims],
                 offset=str(offset),limit="10000",returnPropertyQuota=True)
+            site=dict(filter=dict(fieldName="hostName",inListFilter=dict(values=list(HOSTS))))
+            params["dimensionFilter"]=site
             if dim=="eventName":
-                params["dimensionFilter"]=dict(filter=dict(fieldName=dim,inListFilter=dict(
+                events=dict(filter=dict(fieldName=dim,inListFilter=dict(
                     values=["view_item","add_to_cart","begin_checkout","purchase"])))
+                params["dimensionFilter"]=dict(andGroup=dict(expressions=[site,events]))
             result=api("v1beta/properties/"+resource+":runReport",params)
             rows=result.get("rows",[])
             for row in rows:
