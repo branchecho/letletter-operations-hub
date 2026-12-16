@@ -1,0 +1,67 @@
+name: Private channel reports
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        type: choice
+        options: [merchant, search, analytics, pinterest]
+        required: true
+      full:
+        type: boolean
+        default: false
+  schedule:
+    - cron: '23 23 * * *'
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  reports:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        source: ${{ fromJSON(github.event_name == 'schedule' && '["merchant","search","analytics","pinterest"]' || format('["{0}"]',inputs.source)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: ${{ matrix.source }}-sync
+    concurrency: channel-${{ matrix.source }}
+    steps:
+      - name: Report disabled source
+        if: vars.CHANNEL_ENABLED != 'true'
+        run: |
+          echo "::notice::Source not enabled. No data collected."
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then exit 1; fi
+      - uses: actions/checkout@v4
+        if: vars.CHANNEL_ENABLED == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        if: vars.CHANNEL_ENABLED == 'true'
+        with:
+          python-version: '3.12'
+      - if: vars.CHANNEL_ENABLED == 'true'
+        run: |
+          python -m pip install --only-binary=:all: 'psycopg[binary]==3.2.12'
+          curl -fsS --retry 3 'https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt' -o "$RUNNER_TEMP/supabase.crt"
+          echo "700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7  $RUNNER_TEMP/supabase.crt" | sha256sum --check --status
+      - uses: google-github-actions/auth@v3
+        id: google
+        if: vars.CHANNEL_ENABLED == 'true' && matrix.source != 'pinterest' && vars.GOOGLE_AUTH_MODE != 'oauth'
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.SERVICE_ACCOUNT }}
+          token_format: access_token
+          create_credentials_file: false
+          access_token_scopes: ${{ matrix.source == 'merchant' && 'https://www.googleapis.com/auth/content' || matrix.source == 'search' && 'https://www.googleapis.com/auth/webmasters.readonly' || 'https://www.googleapis.com/auth/analytics.readonly' }}
+      - if: vars.CHANNEL_ENABLED == 'true'
+        run: python -m scripts.channels >/dev/null 2>&1
+        env:
+          CHANNEL: ${{ matrix.source }}
+          FULL_SYNC: ${{ inputs.full || 'false' }}
+          RESOURCE_ID: ${{ secrets.RESOURCE_ID }}
+          INSPECT_URLS: ${{ secrets.INSPECT_URLS }}
+          CHANNEL_DB_URL: ${{ secrets.CHANNEL_DB_URL }}
+          CHANNEL_TOKEN: ${{ matrix.source == 'pinterest' && secrets.PINTEREST_ACCESS_TOKEN || steps.google.outputs.access_token }}
+          GOOGLE_AUTH_MODE: ${{ vars.GOOGLE_AUTH_MODE }}
+          GOOGLE_OAUTH_JSON: ${{ vars.GOOGLE_AUTH_MODE == 'oauth' && secrets.GOOGLE_OAUTH_JSON || '' }}
+

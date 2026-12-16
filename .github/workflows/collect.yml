@@ -20,6 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
+      - name: Require scheduled catalog sync switch
+        if: github.event_name == 'schedule' && vars.LL_SYNC_ENABLED != 'true'
+        run: |
+          echo "::error::Scheduled sync disabled. Check LL_SYNC_ENABLED in shopify-sync."
+          exit 1
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
