@@ -11,12 +11,16 @@ import "./auth.css";
 const query = new URLSearchParams(location.search);
 const resetting = query.get("recovery") === "1";
 const code = query.get("code");
-if (location.search || !/^#\/\d+(\/\d+){0,3}$/.test(location.hash))
+const safeRoute = /^#\/\d+(\/\d+){0,3}$/.test(location.hash) ||
+  ((import.meta.env.DEV || import.meta.env.MODE === "local-preview") &&
+    import.meta.env.VITE_DATA_MODE !== "live" &&
+    ["#/8/preview", "#/1/preview", "#/1/preview/example"].includes(location.hash));
+if (location.search || !safeRoute)
   history.replaceState(
     null,
     "",
     location.pathname +
-      (!resetting && /^#\/\d+(\/\d+){0,3}$/.test(location.hash)
+      (!resetting && safeRoute
         ? location.hash
         : ""),
   );
@@ -199,17 +203,7 @@ export function Auth({
   }, [exit]);
   const reset = state === "reset",
     forgot = state === "forgot";
-  if (state === "ready" && db && uid)
-    return import.meta.env.VITE_DATA_MODE === "live" ? (
-      <section>
-        真实数据源待接入{" "}
-        <button type="button" onClick={() => void exit()}>
-          退出登录
-        </button>
-      </section>
-    ) : (
-      children(uid, () => void exit())
-    );
+  if (state === "ready" && db && uid) return children(uid, () => void exit());
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!db || !recovery || busy) return;

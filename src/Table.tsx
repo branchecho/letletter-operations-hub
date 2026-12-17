@@ -79,7 +79,7 @@ export function Table({
                     key={k}
                     data-state={["状态", "优先级"].includes(k) ? v : undefined}
                   >
-                    {k === "健康度" ? (
+                    {k === "健康度" && typeof v === "number" ? (
                       <strong
                         style={{ color: +v < 80 ? "#b96118" : "#12856d" }}
                       >

@@ -12,6 +12,7 @@ export const menu: Record<string, string[]> = {
     "商品评分规则",
     "SKU 规则",
     "运行日志",
+    "Shopify 元字段管理",
   ],
   异常与优化机会: [],
 };

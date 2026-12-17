@@ -19,6 +19,7 @@ permissions:
 concurrency: pages
 jobs:
   build:
+    if: github.ref == 'refs/heads/main' && vars.LL_PAGES_APPROVED == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,8 +33,8 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
-          VITE_DATA_MODE: demo
-      - run: npm run lint && npm test && npm run test:rls
+          VITE_DATA_MODE: live
+      - run: npm run lint && npm test && npm run test:rls && node tests/decisions.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

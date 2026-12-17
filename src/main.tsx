@@ -1,3 +1,6 @@
+import { Live } from "./Live";
+import { Metafields } from "./Metafields";
+const live = import.meta.env.VITE_DATA_MODE === "live";
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { Auth } from "./Auth";
@@ -61,7 +64,13 @@ function App({ user, logout }: { user: string; logout: () => void }) {
   }, []);
   const [, a, b, c] = route.split("/"),
     group = Object.keys(menu)[+a] || "运营总览",
-    title = c ? "商品详情" : menu[group][+b] || menu[group][0] || group;
+    title = c
+      ? "商品详情"
+      : !live && b === "preview"
+        ? a === "8"
+          ? "异常与优化机会"
+          : "每周推荐"
+        : menu[group][+b] || menu[group][0] || group;
   const [weights, W] = useSaved(user + "weights", defaults),
     [draftWeights, V] = useState(weights);
   const [tasks, T] = useSaved<Task[]>(user + "tasks", []),
@@ -70,7 +79,7 @@ function App({ user, logout }: { user: string; logout: () => void }) {
     [settings, S] = useSaved<Record<string, string>>(user + "settings", {});
   const [fold, F] = useSaved(user + "fold", false),
     [flags, setFlags] = useSaved<Flags>(user + "issues", {});
-  const list = products.map((p) => ({ ...p, value: score(p, weights) }));
+  const list = live ? [] : products.map((p) => ({ ...p, value: score(p, weights) }));
 
   const recommended = list
     .filter(
@@ -338,17 +347,31 @@ function App({ user, logout }: { user: string; logout: () => void }) {
             <Menu />
           </button>
           <h2>{title}</h2>
-          <em>演示数据</em>
-          <small>数据更新 {now}</small>
-          <select value={days} onChange={(e) => Y(+e.target.value)}>
-            {[7, 30, 90].map((n) => (
-              <option key={n} value={n}>
-                近 {n} 天
-              </option>
-            ))}
-          </select>
+          <em>{live ? "真实数据" : "演示数据"}</em>
+          {!live && (
+            <>
+              <small>数据更新 {now}</small>
+              <select value={days} onChange={(e) => Y(+e.target.value)}>
+                {[7, 30, 90].map((n) => (
+                  <option key={n} value={n}>
+                    近 {n} 天
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
         </header>
-        {page()}
+        {a === "7" && (b === "5" || (live && b==="2")) ? (
+          <Metafields live={live} />
+        ) : live ? (
+          <Live route={route} />
+        ) : (import.meta.env.DEV || import.meta.env.MODE==="local-preview") &&
+          b === "preview" &&
+          (a === "8" || a === "1") ? (
+          <Live route={route} preview />
+        ) : (
+          page()
+        )}
       </main>
       {draft && (
         <div className="overlay">

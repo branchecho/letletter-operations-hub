@@ -40,7 +40,7 @@ try {
   assert.equal(await page.locator("aside").evaluate((x) => x.offsetWidth), 68);
   await page.click(".toggle");
   let count = 0;
-  for (const [i, n] of [1, 4, 4, 4, 3, 4, 1, 5, 1].entries())
+  for (const [i, n] of [1, 4, 4, 4, 3, 4, 1, 6, 1].entries())
     for (let j = 0; j < n; j++) {
       const hash = "#/" + i + "/" + j;
       await page.evaluate((h) => (location.hash = h), hash);

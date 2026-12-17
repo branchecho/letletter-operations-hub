@@ -10,4 +10,6 @@ LetLetter.html
 *.log
 *.pem
 *.key
+client_secret*.json
+*oauth_credentials*.json
 login-v1.1.png

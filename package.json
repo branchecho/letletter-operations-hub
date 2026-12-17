@@ -5,9 +5,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:preview": "tsc && vite build --mode local-preview",
     "preview": "vite preview",
     "lint": "biome lint src --diagnostic-level=error",
-    "test": "tsx --test tests/unit.ts",
+    "test": "tsx --test tests/unit.ts tests/association.ts tests/insights.ts tests/period.ts",
     "typecheck": "tsc --noEmit",
     "browser": "node tests/browser.mjs",
     "test:rls": "node tests/rls.mjs"
@@ -31,5 +32,5 @@
     "vite": "^6.4.0",
     "@electric-sql/pglite": "0.6.3"
   },
-  "version": "1.1.0"
+  "version": "1.2.0"
 }

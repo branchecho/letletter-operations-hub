@@ -1,0 +1,71 @@
+{
+  "productType": {
+    "types": [
+      "Patches",
+      "Stickers",
+      "Charms"
+    ],
+    "enabled": true,
+    "required": true,
+    "weight": 3
+  },
+  "collections": {
+    "types": [
+      "Patches",
+      "Stickers",
+      "Charms"
+    ],
+    "enabled": true,
+    "required": true,
+    "weight": 2
+  },
+  "custom.letter_height": {
+    "types": [
+      "Patches",
+      "Stickers",
+      "Charms"
+    ],
+    "enabled": true,
+    "required": true,
+    "weight": 3
+  },
+  "custom.letter_size": {
+    "types": [
+      "Patches",
+      "Stickers",
+      "Charms"
+    ],
+    "enabled": true,
+    "required": true,
+    "weight": 2
+  },
+  "custom.letter_type": {
+    "types": [
+      "Patches",
+      "Stickers",
+      "Charms"
+    ],
+    "enabled": true,
+    "required": true,
+    "weight": 2
+  },
+  "custom.letter_style": {
+    "types": [
+      "Patches",
+      "Stickers",
+      "Charms"
+    ],
+    "enabled": true,
+    "required": true,
+    "weight": 1
+  },
+  "custom.backing_type": {
+    "types": [
+      "Patches",
+      "Stickers"
+    ],
+    "enabled": true,
+    "required": true,
+    "weight": 2
+  }
+}

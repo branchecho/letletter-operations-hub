@@ -43,3 +43,6 @@ Node.js 22.16+，执行 `npm ci`、`npm run dev`。生产检查用 `npm run buil
 1. 核实店铺的永久 myshopify.com 域名及管理员权限。在 Shopify Dev Dashboard 创建同组织自用应用，在版本中先申请 read_products，按实际库存需求另加 read_inventory。发布版本并由店铺管理员安装。
 2. 同组织且符合条件时使用 [Client credentials grant](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/client-credentials-grant)。其他情况使用 Shopify 授权码流程。客户端 ID、密钥以 SHOPIFY_CLIENT_ID、SHOPIFY_CLIENT_SECRET 放入受保护环境的 GitHub Actions Secrets。域名用 SHOPIFY_SHOP_DOMAIN。按需动态获取短期令牌，禁止输出令牌或在前端换取令牌。
 3. 在隔离测试库验证审定后的新迁移并验证匿名和越权请求被拒绝。认证开启后再实现 Python 只读 GraphQL Admin API 分页采集，按商品和变体 ID 幂等更新，检查限速和脱敏日志。先手动小批验证，再启用定时任务。不要将生产密钥放入公开演示的构建流程。
+## V1.2 本地开发版
+
+见 [本地验证和上线边界](docs/v1.2/local.md)。线上仍为 V1.1。
