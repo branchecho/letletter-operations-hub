@@ -41,11 +41,11 @@ class PinterestReads(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"PINTEREST_PATH"):
                 api(path,body)
 
-    @patch.dict("os.environ",{"PINTEREST_OAUTH_JSON":json.dumps(dict(client_id="fixture",client_secret="test",refresh_token="sample"))})
-    @patch("scripts.pinterest_auth.exchange")
+    @patch.dict("os.environ",{"PINTEREST_OAUTH_JSON":json.dumps(dict(client_id="fixture",client_secret="test",encryption_key="test"))})
+    @patch("scripts.pinterest_store.access")
     def test_verify_only(self,exchange):
         from scripts.channels import verify_access,authorized_api
-        exchange.return_value=dict(refresh_token="sample",access_token="access")
+        exchange.return_value="access"
         api=authorized_api("pinterest",verify=True)
         self.assertEqual(api.token,"access")
         calls=[]
@@ -54,6 +54,22 @@ class PinterestReads(unittest.TestCase):
             return {"username":"fixture","items":[]}
         verify_access("pinterest","",read)
         self.assertEqual(calls,["v5/user_account","v5/boards?page_size=1","v5/pins?page_size=1"])
-        exchange.return_value["refresh_token"]="different"
-        with self.assertRaisesRegex(ValueError,"REFRESH_ROTATED"):
-            authorized_api("pinterest")
+
+    @patch("scripts.pinterest_store.exchange")
+    def test_rotation(self,exchange):
+        from cryptography.fernet import Fernet
+        from scripts.pinterest_store import access
+        from unittest.mock import MagicMock
+        key=Fernet.generate_key()
+        cipher=Fernet(key)
+        db=MagicMock()
+        db.execute.return_value.fetchone.return_value=(cipher.encrypt(b"old").decode(),)
+        db.execute.return_value.rowcount=1
+        exchange.return_value={"refresh_token":"new","access_token":"short"}
+        config=dict(client_id="id",client_secret="test",encryption_key=key.decode())
+        self.assertEqual(access(db,config),"short")
+        exchange.assert_called_once_with("id","test",refresh_token="old")
+        self.assertEqual(cipher.decrypt(db.execute.call_args.args[1][0].encode()),b"new")
+        db.execute.return_value.rowcount=0
+        with self.assertRaisesRegex(RuntimeError,"ROTATION"):
+            access(db,config)

@@ -15,7 +15,7 @@
 
 1. 本地执行 npm run typecheck、npm run lint、npm test、npm run test:rls、node tests/decisions.mjs、python -m unittest discover -s tests。以 VITE_DATA_MODE=live 构建 dist/live-test 后执行 node tests/live.mjs。
 2. 获批准后先备份并审查 supabase/migrations/202612170001_decisions.sql。在预发布和目标库依次检查匿名、未授权、已启用和撤权账号。只新增 ll_ 对象，不修改 wp_。历史 URL 仅经核实后进入人工映射，源报表不改写。
-3. 后台与前端分开发布。先手动验证渠道，检查 Merchant 主图及处理后报价、GSC queryPage 的实际覆盖。Pinterest 使用独立 pinterest-sync 环境的 PINTEREST_OAUTH_JSON，包含 client_id、client_secret 和 refresh_token。禁止暴露到 Vite。用 verify_only 验证刷新与账号、图板和 Pin 读取。若刷新令牌发生轮换，保持停用并先完成安全轮换存储。核实账号和指标后再启用计划任务。
+3. 后台与前端分开发布。先手动验证渠道，检查 Merchant 主图及处理后报价、GSC queryPage 的实际覆盖。Pinterest 使用独立 pinterest-sync 环境的 PINTEREST_OAUTH_JSON，包含 client_id、client_secret 和 encryption_key。刷新令牌用 Fernet 加密，储存在 ll_private.ll_pinterest_auth 单行表。禁止暴露到 Vite。用 verify_only 验证刷新与账号、图板和 Pin 读取。验证时也要连接私有表保存新令牌，但不写业务报表。先锁定该行，刷新后持久化密文，再读取渠道。若轮换时发生网络中断，先检查最近更新时间，必要时重新授权。核实账号和指标后再启用计划任务。
 4. 统一验收批准后发布 Pages，验证登录、刷新、撤权、数据来源和 Markdown 导出。回退时先暂停相关同步，再恢复上一个已验证的前端构建和同步脚本，保留新增记录供复核。
 
 ## 诊断与证据
@@ -25,3 +25,5 @@
 Merchant 处理后报价与原始投放价、抓取价分开记录。Feed 主图链接仅在问题明确指向 image_link 字段时计入主图证据。属性不明的只用作候选，其他图像字段不会套用主图。以 URL 去除片段后去重，保留可能影响图片内容的查询参数。缺少 URL 的 Offer 不能用于估算异常图片总数。
 
 搜索机会以 Search Console 查询词和页面联合维度为依据，禁止将两份单维度报表按排名或序号配对。点击和曝光都有效且达到门槛时才用于生成具体文案方向。排名、CTR 和效果分析需同时复核样本大小、日期和归因变化。
+
+Pinterest 单元测试需要 cryptography，版本见 .github/workflows/channels.yml。使用 node tests/pinterest-rls.mjs 检查私有表权限。

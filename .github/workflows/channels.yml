@@ -7,7 +7,7 @@ on:
         options: [merchant, search, analytics, pinterest]
         required: true
       verify_only:
-        description: Check renewable credentials and API access without database writes
+        description: Check renewable credentials and API access without writing reports (Pinterest rotates its encrypted grant)
         type: boolean
         default: false
       full:
@@ -47,9 +47,12 @@ jobs:
         if: steps.gate.outputs.ready == 'true'
         with:
           python-version: '3.12'
-      - if: steps.gate.outputs.ready == 'true' && !inputs.verify_only
+      - if: steps.gate.outputs.ready == 'true' && (!inputs.verify_only || matrix.source == 'pinterest')
         run: |
           python -m pip install --only-binary=:all: 'psycopg[binary]==3.2.12'
+          if [ "${{ matrix.source }}" = "pinterest" ]; then
+            python -m pip install --only-binary=:all: 'cryptography==50.0.2'
+          fi
           curl -fsS --retry 3 'https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt' -o "$RUNNER_TEMP/supabase.crt"
           echo "700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7  $RUNNER_TEMP/supabase.crt" | sha256sum --check --status
       - uses: google-github-actions/auth@v3
@@ -70,7 +73,7 @@ jobs:
           FULL_SYNC: ${{ inputs.full || 'false' }}
           RESOURCE_ID: ${{ secrets.RESOURCE_ID }}
           INSPECT_URLS: ${{ secrets.INSPECT_URLS }}
-          CHANNEL_DB_URL: ${{ !inputs.verify_only && secrets.CHANNEL_DB_URL || '' }}
+          CHANNEL_DB_URL: ${{ (!inputs.verify_only || matrix.source == 'pinterest') && secrets.CHANNEL_DB_URL || '' }}
           CHANNEL_TOKEN: ${{ steps.google.outputs.access_token }}
           PINTEREST_OAUTH_JSON: ${{ matrix.source == 'pinterest' && secrets.PINTEREST_OAUTH_JSON || '' }}
           GOOGLE_AUTH_MODE: ${{ vars.GOOGLE_AUTH_MODE }}

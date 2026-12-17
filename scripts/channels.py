@@ -96,7 +96,7 @@ def run(db,source,resource,api):
     run_id=db.execute("insert into public.ll_channel_runs(source,until_day,status) values(%s,%s,'running') returning id",(source,end)).fetchone()[0]
     try:
         if api is None:
-            api=authorized_api(source)
+            api=authorized_api(source,db=db)
         rows=list(SOURCES[source][0].read(api,resource,start.isoformat(),end.isoformat()))
         if any(not start.isoformat()<=d<=end.isoformat() for _,d,_ in rows):
             raise ValueError("DATE")
@@ -111,19 +111,15 @@ def run(db,source,resource,api):
         raise
 
 
-def authorized_api(source, *, verify=False):
+def authorized_api(source, *, verify=False, db=None):
     samples=[s for s in os.getenv("INSPECT_URLS","").splitlines() if s.startswith("https://letletter.com/products/")]
     token=os.environ.get("CHANNEL_TOKEN")
     mode=os.getenv("GOOGLE_AUTH_MODE")
     if source=="merchant" and mode!="wif":
         raise ValueError("MERCHANT_WIF_REQUIRED")
     if source=="pinterest":
-        from .pinterest_auth import exchange
-        config=json.loads(os.environ["PINTEREST_OAUTH_JSON"])
-        data=exchange(config["client_id"],config["client_secret"],refresh_token=config["refresh_token"])
-        if data["refresh_token"] != config["refresh_token"]:
-            raise ValueError("REFRESH_ROTATED")
-        token=data["access_token"]
+        from .pinterest_store import access
+        token=access(db,json.loads(os.environ["PINTEREST_OAUTH_JSON"]))
     elif mode=="oauth":
         from .google_readonly import refresh
         token=refresh(source,json.loads(os.environ["GOOGLE_OAUTH_JSON"]),require_long_term=verify)
@@ -164,7 +160,8 @@ def main():
     resource=os.environ.get("RESOURCE_ID","")
     if source not in SOURCES or (source in ("merchant","analytics") and not resource.isdigit()):
         raise ValueError()
-    if os.getenv("VERIFY_ONLY")=="true":
+    verify=os.getenv("VERIFY_ONLY")=="true"
+    if verify and source!="pinterest":
         verify_access(source,resource,authorized_api(source,verify=True))
         return
     import psycopg
@@ -176,7 +173,10 @@ def main():
         raise ValueError()
     with psycopg.connect(**args,autocommit=True,connect_timeout=20,sslmode="verify-full",
         sslrootcert=os.path.join(os.environ["RUNNER_TEMP"],"supabase.crt")) as db:
-        run(db,source,resource,None)
+        if verify:
+            verify_access(source,resource,authorized_api(source,verify=True,db=db))
+        else:
+            run(db,source,resource,None)
 
 
 if __name__=="__main__":
