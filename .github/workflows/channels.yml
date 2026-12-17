@@ -15,6 +15,7 @@ on:
         default: false
   schedule:
     - cron: '23 23 * * *'
+    - cron: '43 1 * * *'
 permissions:
   contents: read
   id-token: write
@@ -64,6 +65,7 @@ jobs:
         run: python -m scripts.channels >/dev/null 2>&1
         env:
           CHANNEL: ${{ matrix.source }}
+          SCHEDULED_SYNC: ${{ github.event_name == 'schedule' }}
           VERIFY_ONLY: ${{ inputs.verify_only || 'false' }}
           FULL_SYNC: ${{ inputs.full || 'false' }}
           RESOURCE_ID: ${{ secrets.RESOURCE_ID }}

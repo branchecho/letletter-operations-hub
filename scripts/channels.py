@@ -69,7 +69,21 @@ class API:
             params[name]=token
 
 
+def collected_this_morning(db, source, now):
+    local = now.astimezone(timezone(timedelta(hours=8)))
+    cutoff = local.replace(hour=7,minute=0,second=0,microsecond=0)
+    if local < cutoff:
+        cutoff -= timedelta(days=1)
+    return db.execute(
+        "select exists(select 1 from public.ll_channel_runs "
+        "where source=%s and status='success' and finished >= %s)",
+        (source,cutoff),
+    ).fetchone()[0]
+
+
 def run(db,source,resource,api):
+    if os.getenv("SCHEDULED_SYNC")=="true" and collected_this_morning(db,source,datetime.now(timezone.utc)):
+        return
     last=db.execute("select max(until_day) from public.ll_channel_runs where source=%s and status='success'",(source,)).fetchone()[0]
     today=datetime.now(timezone.utc).date()
     end=today-timedelta(days=1)
