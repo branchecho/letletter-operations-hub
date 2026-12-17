@@ -1,3 +1,4 @@
+import { lastView, rememberView, clearReports, report } from "./reportCache";
 import { Channels } from "./Channels";
 import { useState, useEffect } from "react";
 import { db } from "./client";
@@ -109,12 +110,15 @@ export function Live({
   const [, g = "0", b = "0", id] = route.split("/");
   const [target, setTarget] = useState(10);
   const [age, setAge] = useState(14);
-  const [data, set] = useState<{
-      items: Product[];
-      jobs: Job[];
-      logs: Log[];
-      history: RecordItem[];
-    }>(),
+  type CatalogView = {
+    items: Product[];
+    jobs: Job[];
+    logs: Log[];
+    history: RecordItem[];
+  };
+  const [data, set] = useState<CatalogView | undefined>(() =>
+      preview ? undefined : lastView<CatalogView>("catalog"),
+    ),
     [error, E] = useState(""),
     [version, V] = useState(0);
   useEffect(() => {
@@ -188,23 +192,49 @@ export function Live({
           if (active && r.data) setTarget(r.data.weekly_target ?? 10);
           if (active && r.data) setAge(r.data.settings.min_age_days ?? 14);
         });
+    const logsRequest = pages<Log>("ll_sync_logs", "*", "started_at", 50);
+    const stamp = logsRequest.then((logs) =>
+      JSON.stringify(logs.map((l) => [l.id, l.status, l.finished_at])),
+    );
     Promise.all([
-      pages<Product>("ll_catalog", "*", "id"),
-      pages<Job>(
-        "ll_optimization_tasks",
-        "id,product_id,state,note,priority,week_start,source,completed_at,fingerprint",
-        "id",
+      stamp.then((v) =>
+        report("catalog", v, () => pages<Product>("ll_catalog", "*", "id")),
       ),
-      pages<Log>("ll_sync_logs", "*", "started_at", 50),
-      pages<RecordItem>(
-        "ll_optimization_history",
-        "id,task_id,before_score,after_score,change_note,recorded_at",
-        "recorded_at",
-        200,
+      stamp.then((v) =>
+        report(
+          "tasks",
+          v,
+          () =>
+            pages<Job>(
+              "ll_optimization_tasks",
+              "id,product_id,state,note,priority,week_start,source,completed_at,fingerprint",
+              "id",
+            ),
+          false,
+        ),
+      ),
+      logsRequest,
+      stamp.then((v) =>
+        report(
+          "history",
+          v,
+          () =>
+            pages<RecordItem>(
+              "ll_optimization_history",
+              "id,task_id,before_score,after_score,change_note,recorded_at",
+              "recorded_at",
+              200,
+            ),
+          false,
+        ),
       ),
     ])
       .then(([items, jobs, logs, history]) => {
-        if (active) set({ items, jobs, logs, history });
+        if (active) {
+          const snapshot = { items, jobs, logs, history };
+          rememberView("catalog", snapshot);
+          set(snapshot);
+        }
       })
       .catch(() => {
         if (active) E("读取失败，请检查网络、数据库配置及授权。");
@@ -213,7 +243,52 @@ export function Live({
       active = false;
     };
   }, [version, preview]);
+  useEffect(() => {
+    if (g !== "0" || preview || !db || !data) return;
+    const client = db;
+    let active = true,
+      previous = "";
+    let pending = false;
+    async function poll() {
+      if (document.hidden || pending) return;
+      pending = true;
+      try {
+        const [shop, channels] = await Promise.all([
+          client
+            .from("ll_sync_logs")
+            .select("id,finished_at,status")
+            .order("started_at", { ascending: false })
+            .limit(2),
+          client
+            .from("ll_channel_runs")
+            .select("source,status,started,finished")
+            .order("started", { ascending: false })
+            .limit(12),
+        ]);
+        if (!active || shop.error || channels.error) return;
+        const current = JSON.stringify([
+          shop.data,
+          channels.data,
+          new Date(Date.now() + 28800000).toISOString().slice(0, 10),
+        ]);
+        if (previous && current !== previous) {
+          clearReports();
+          V((n) => n + 1);
+        }
+        previous = current;
+      } finally {
+        pending = false;
+      }
+    }
+    void poll();
+    const timer = window.setInterval(poll, 300000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [g, preview, data]);
   function refresh() {
+    clearReports();
     E("");
     set(undefined);
     V((v) => v + 1);
@@ -483,7 +558,16 @@ export function Live({
           {!preview && <ProductSource key={"source" + p.id} pid={p.id} />}
           {!preview && <Scores key={p.id} pid={p.id} />}
           {!preview && (
-            <Channels key={p.id} items={items} pid={p.id} g={1} b={0} />
+            <Channels
+              key={p.id}
+              catalogVersion={
+                logs.find((l) => l.status === "success")?.finished_at ?? ""
+              }
+              items={items}
+              pid={p.id}
+              g={1}
+              b={0}
+            />
           )}
           {!preview && (
             <details>

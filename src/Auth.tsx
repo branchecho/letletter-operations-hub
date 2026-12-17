@@ -1,3 +1,4 @@
+import { endReports, startReports } from "./reportCache";
 import {
   useCallback,
   useEffect,
@@ -11,18 +12,18 @@ import "./auth.css";
 const query = new URLSearchParams(location.search);
 const resetting = query.get("recovery") === "1";
 const code = query.get("code");
-const safeRoute = /^#\/\d+(\/\d+){0,3}$/.test(location.hash) ||
+const safeRoute =
+  /^#\/\d+(\/\d+){0,3}$/.test(location.hash) ||
   ((import.meta.env.DEV || import.meta.env.MODE === "local-preview") &&
     import.meta.env.VITE_DATA_MODE !== "live" &&
-    ["#/8/preview", "#/1/preview", "#/1/preview/example"].includes(location.hash));
+    ["#/8/preview", "#/1/preview", "#/1/preview/example"].includes(
+      location.hash,
+    ));
 if (location.search || !safeRoute)
   history.replaceState(
     null,
     "",
-    location.pathname +
-      (!resetting && safeRoute
-        ? location.hash
-        : ""),
+    location.pathname + (!resetting && safeRoute ? location.hash : ""),
   );
 type State =
   | "checking"
@@ -57,10 +58,13 @@ export function Auth({
     [busy, wait] = useState(false),
     [visible, show] = useState(false),
     [email, mail] = useState("");
+  const verified = useRef("");
   const generation = useRef(0),
     blocked = useRef(resetting);
   const exit = useCallback(async (text = "") => {
     if (!db) return;
+    verified.current = "";
+    endReports();
     blocked.current = true;
     generation.current++;
     set("checking");
@@ -86,8 +90,13 @@ export function Auth({
     function check(id: string) {
       if (!client || blocked.current || !active) return;
       const n = ++generation.current;
-      set("checking");
-      say("");
+      const silent = verified.current === id;
+      if (!silent) {
+        if (verified.current) endReports();
+        verified.current = "";
+        set("checking");
+        say("");
+      }
       window.clearTimeout(timer);
       timer = window.setTimeout(async () => {
         if (!active || n !== generation.current) return;
@@ -112,6 +121,8 @@ export function Auth({
             .maybeSingle();
           if (n !== generation.current) return;
           if (result.error) {
+            verified.current = "";
+            endReports();
             set("error");
             say(
               result.status === 0
@@ -121,14 +132,20 @@ export function Auth({
             return;
           }
           if (result.data?.user_id !== id || result.data.enabled !== true) {
+            verified.current = "";
+            endReports();
             set("denied");
             say("当前账号尚未获得 LetLetter 访问权限。");
             return;
           }
+          if (!silent) startReports(id);
+          verified.current = id;
           user(id);
           set("ready");
         } catch {
           if (n === generation.current) {
+            verified.current = "";
+            endReports();
             set("error");
             say(offline);
           }
@@ -140,6 +157,8 @@ export function Auth({
     } = client.auth.onAuthStateChange((event, session) => {
       if (!active || blocked.current) return;
       if (!session) {
+        verified.current = "";
+        endReports();
         generation.current++;
         set("login");
         user("");
@@ -175,15 +194,23 @@ export function Auth({
       void client?.auth.getSession().then(({ data, error }) => {
         if (!active || n !== generation.current) return;
         if (error) {
+          verified.current = "";
+          endReports();
           set("error");
           say(offline);
         } else if (data.session) check(data.session.user.id);
-        else set((s) => (s === "ready" ? "login" : s));
+        else {
+          verified.current = "";
+          endReports();
+          set((s) => (s === "ready" ? "login" : s));
+        }
       });
     }
     function lock() {
       if (!blocked.current) {
         generation.current++;
+        verified.current = "";
+        endReports();
         set("error");
         say(offline);
       }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 export async function authChecks(page, root, catalog=false) {
-  let channelReady=false, layout=false
+  let channelReady=false, layout=false, catalogReads=0, channelReads=0
   const yesterday=new Date(Date.now()-16*3600000).toISOString().slice(0,10)
   const user = {
     id: randomUUID(),
@@ -42,7 +42,9 @@ export async function authChecks(page, root, catalog=false) {
     }
     const api = u.pathname.split("/").pop();
     if(catalog && api.startsWith("ll_")){
-      if(channelReady&&api==="ll_channel_runs")return reply(["merchant","search","analytics"].map(source=>({source,status:"success",started:new Date().toISOString(),finished:new Date().toISOString(),until_day:yesterday,records:2})))
+      if(api==="ll_catalog")catalogReads++
+      if(api==="ll_channel_data")channelReads++
+      if(channelReady&&api==="ll_channel_runs")return reply(["merchant","search","analytics"].map(source=>({source,status:"success",started:yesterday,finished:layout?yesterday+"T09:00:00Z":yesterday+"T08:00:00Z",until_day:yesterday,records:2})))
       if(channelReady&&api==="ll_channel_data")return reply([
         ...(layout?[112,153,129,198,161,185].flatMap((impressions,i)=>{
           const day = new Date(Date.parse(yesterday)-(6-i)*86400000).toISOString().slice(0,10)
@@ -156,6 +158,33 @@ export async function authChecks(page, root, catalog=false) {
     await page.goto(root+"#/0/0")
     await page.locator(".ll-values").getByText("130",{exact:true}).waitFor({timeout:7000})
     assert.deepEqual(await page.locator(".ll-values b").allInnerTexts(),["130","0","0.00%","111","3","—","48","—","0","USD 0"])
+    const dashboard=await page.locator(".ll-core").elementHandle()
+    await page.waitForTimeout(250)
+    const initial=[catalogReads,channelReads]
+    const accessCount=reads
+    await page.getByLabel("趋势指标").selectOption({label:"自然点击"})
+    await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")))
+    await page.waitForTimeout(400)
+    assert.ok(reads>accessCount)
+    assert.ok(await dashboard.evaluate(node=>node.isConnected))
+    assert.equal(await page.getByLabel("趋势指标").inputValue(),"clicks")
+    assert.deepEqual([catalogReads,channelReads],initial)
+    await page.reload()
+    await page.locator(".ll-values").getByText("130",{exact:true}).waitFor()
+    assert.deepEqual([catalogReads,channelReads],initial)
+    await page.getByRole("button",{name:"刷新",exact:true}).click()
+    await page.locator(".ll-values").getByText("130",{exact:true}).waitFor()
+    assert.deepEqual([catalogReads,channelReads],initial.map(n=>n+1))
+    await page.waitForTimeout(300)
+    mode="denied"
+    await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")))
+    await page.getByText("未获授权",{exact:true}).waitFor({timeout:6000})
+    assert.equal(await page.locator(".ll-core").count(),0)
+    assert.equal(await page.evaluate(()=>Object.keys(sessionStorage).some(k=>k.startsWith("ll-report-"))),false)
+    mode="ok"
+    await page.reload()
+    await page.locator(".ll-values").getByText("130",{exact:true}).waitFor()
+    console.log("Silent permission check, reload cache, forced refresh and access revocation passed")
     layout=true
     await page.reload()
     await page.getByText(/7\/7天 · 空白/).first().waitFor({timeout:12000})

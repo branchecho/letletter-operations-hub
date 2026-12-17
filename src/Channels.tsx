@@ -1,3 +1,4 @@
+import { lastView, rememberView, report as cacheReport } from "./reportCache";
 import { Diagnostics } from "./Diagnostics";
 import { Effects } from "./EffectPanel";
 import type { Change } from "./effects";
@@ -93,6 +94,7 @@ export function Channels({
   b,
   pid,
   ctx,
+  catalogVersion,
   summary = [],
 }: {
   items: Item[];
@@ -100,23 +102,29 @@ export function Channels({
   b: number;
   pid?: string;
   ctx?: Context;
+  catalogVersion?: string;
   summary?: string[];
 }) {
   const source = sources[g - 2];
+  const shopVersion = ctx?.shopOk ?? catalogVersion ?? "";
   const [report, R] = useState(views[g - 2]?.[b] ?? "daily");
   const [days, D] = useState(7);
   const [error, E] = useState("");
-  const [result, S] = useState<{
+  type ReportView = {
     runs: Run[];
     rows: SourceRow[];
     links: Link[];
     variants: Variant[];
     events: Change[] | null;
-  }>();
+  };
+  const cacheKey = g === 0 ? "overview:" + days : "";
+  const [result, S] = useState<ReportView | undefined>(() =>
+    cacheKey ? lastView<ReportView>(cacheKey) : undefined,
+  );
   useEffect(() => {
     let valid = true;
     E("");
-    S(undefined);
+    S(cacheKey ? lastView<ReportView>(cacheKey) : undefined);
     async function load() {
       const runs = (
         await read<Run>(
@@ -129,15 +137,25 @@ export function Channels({
       ).sort((a, b) => b.started.localeCompare(a.started));
       const ready = runs.some((r) => r.status === "success");
       const detail = g === 0 || !!source || !!pid || g === 8 || g === 6;
+      const span = pid || g === 6 ? Math.max(45, days) : days;
+      const stamp = JSON.stringify([
+        day(0),
+        runs.map((r) => [r.source, r.finished, r.started, r.status]),
+      ]);
       const [rows, links, variants, events] = await Promise.all([
         ready
-          ? read<SourceRow>(
-              "ll_channel_data",
-              "source,report,day,payload",
-              "id",
-              pid || g === 6 ? Math.max(45, days) : days,
-              source,
-              !detail,
+          ? cacheReport(
+              "rows:" + [source ?? "all", span, detail].join(":"),
+              stamp,
+              () =>
+                read<SourceRow>(
+                  "ll_channel_data",
+                  "source,report,day,payload",
+                  "id",
+                  span,
+                  source,
+                  !detail,
+                ),
             )
           : [],
         ready && detail
@@ -150,16 +168,22 @@ export function Channels({
             )
           : [],
         ready && detail
-          ? read<Variant>(
-              "ll_product_variants",
-              "id,product_id,sku",
-              "id",
-              days,
+          ? cacheReport("variants", shopVersion, () =>
+              read<Variant>(
+                "ll_product_variants",
+                "id,product_id,sku",
+                "id",
+                days,
+              ),
             )
           : [],
         pid || g === 6 ? loadEvents(pid) : null,
       ]);
-      if (valid) S({ runs, rows, links, variants, events });
+      if (valid) {
+        const snapshot = { runs, rows, links, variants, events };
+        if (cacheKey) rememberView(cacheKey, snapshot);
+        S(snapshot);
+      }
     }
     load().catch((e) => {
       if (valid) {
@@ -171,7 +195,7 @@ export function Channels({
     return () => {
       valid = false;
     };
-  }, [days, source, pid, g]);
+  }, [days, source, pid, g, shopVersion, cacheKey]);
   if (!result) return <section>{error || "正在读取渠道数据…"}</section>;
   const { rows, links, variants, runs } = result;
   const match = matcher(items, variants, links);
