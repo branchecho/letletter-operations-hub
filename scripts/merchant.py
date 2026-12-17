@@ -9,6 +9,8 @@ def read(api, account, start, end):
         status = p.get("productStatus", {})
         links.setdefault(p["offerId"],set()).add(attrs.get("link"))
         yield "products",end,dict(id=p["name"],offer=p["offerId"],url=attrs.get("link"),
+            price=attrs.get("price"),salePrice=attrs.get("salePrice"),imageLink=attrs.get("imageLink"),
+            feedLabel=p.get("feedLabel"),language=p.get("contentLanguage"),
             title=attrs.get("title"),destinations=status.get("destinationStatuses",[]),
             issues=status.get("itemLevelIssues",[]))
     yield from organic(api, base, start, end, links)

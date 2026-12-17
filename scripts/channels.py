@@ -20,6 +20,9 @@ class API:
         self.samples=samples
 
     def __call__(self,path,body=None):
+        if self.host == SOURCES["pinterest"][1] and (body is not None or not re.fullmatch(
+                r"v5/(?:user_account|boards|pins(?:/[0-9]+/analytics)?)(?:\?.*)?",path)):
+            raise ValueError("PINTEREST_PATH")
         if self.host == SOURCES["merchant"][1]:
             allowed = (r"(?:accounts/v1/accounts/[0-9]+|products/v1/accounts/[0-9]+/products(?:\?.*)?)"
                        if body is None else r"reports/v1/accounts/[0-9]+/reports:search")
@@ -114,7 +117,14 @@ def authorized_api(source, *, verify=False):
     mode=os.getenv("GOOGLE_AUTH_MODE")
     if source=="merchant" and mode!="wif":
         raise ValueError("MERCHANT_WIF_REQUIRED")
-    if mode=="oauth":
+    if source=="pinterest":
+        from .pinterest_auth import exchange
+        config=json.loads(os.environ["PINTEREST_OAUTH_JSON"])
+        data=exchange(config["client_id"],config["client_secret"],refresh_token=config["refresh_token"])
+        if data["refresh_token"] != config["refresh_token"]:
+            raise ValueError("REFRESH_ROTATED")
+        token=data["access_token"]
+    elif mode=="oauth":
         from .google_readonly import refresh
         token=refresh(source,json.loads(os.environ["GOOGLE_OAUTH_JSON"]),require_long_term=verify)
     elif source!="pinterest" and mode!="wif":
@@ -139,6 +149,12 @@ def verify_access(source, resource, api):
             raise ValueError("ACCOUNT")
         api("products/v1/"+base+"/products?pageSize=1")
         next(merchant.organic(api,base,day,day,{}),None)
+    elif source=="pinterest":
+        if not api("v5/user_account").get("username"):
+            raise ValueError("ACCOUNT")
+        for kind in ("boards","pins"):
+            if not isinstance(api("v5/"+kind+"?page_size=1").get("items"),list):
+                raise ValueError("ACCESS")
     else:
         raise ValueError("SOURCE")
 

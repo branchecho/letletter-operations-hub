@@ -7,16 +7,18 @@ def read(api, site, start, end):
     yield "site",end,api(root)
     for s in api(root+"/sitemaps").get("sitemap",[]):
         yield "sitemaps",end,{k:s.get(k) for k in ("path","lastSubmitted","lastDownloaded","errors","warnings","isPending")}
-    for dim in ("","page","query","country","device"):
+    for dim in ("","page","query","country","device","queryPage"):
         offset=0
         while True:
-            body=dict(startDate=start,endDate=end,dimensions=["date"]+([dim] if dim else []),
+            dims=["query","page"] if dim=="queryPage" else ([dim] if dim else [])
+            body=dict(startDate=start,endDate=end,dimensions=["date"]+dims,
                       type="web",dataState="final",rowLimit=25000,startRow=offset)
             rows=api(root+"/searchAnalytics/query",body).get("rows",[])
             for r in rows:
-                keys=r.pop("keys")
-                if dim:
-                    r["url" if dim=="page" else dim]=keys[1]
+                keys=r["keys"]
+                r={k:v for k,v in r.items() if k!="keys"}
+                for name,value in zip(dims,keys[1:],strict=True):
+                    r["url" if name=="page" else name]=value
                 yield dim or "daily",keys[0],r
             if len(rows)<25000:
                 break

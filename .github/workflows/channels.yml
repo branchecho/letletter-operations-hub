@@ -71,7 +71,8 @@ jobs:
           RESOURCE_ID: ${{ secrets.RESOURCE_ID }}
           INSPECT_URLS: ${{ secrets.INSPECT_URLS }}
           CHANNEL_DB_URL: ${{ !inputs.verify_only && secrets.CHANNEL_DB_URL || '' }}
-          CHANNEL_TOKEN: ${{ matrix.source == 'pinterest' && secrets.PINTEREST_ACCESS_TOKEN || steps.google.outputs.access_token }}
+          CHANNEL_TOKEN: ${{ steps.google.outputs.access_token }}
+          PINTEREST_OAUTH_JSON: ${{ matrix.source == 'pinterest' && secrets.PINTEREST_OAUTH_JSON || '' }}
           GOOGLE_AUTH_MODE: ${{ vars.GOOGLE_AUTH_MODE }}
           GOOGLE_OAUTH_JSON: ${{ vars.GOOGLE_AUTH_MODE == 'oauth' && secrets.GOOGLE_OAUTH_JSON || '' }}
 

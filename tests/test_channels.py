@@ -86,3 +86,23 @@ class Reports(unittest.TestCase):
         with self.assertRaises(ValueError):
             API("merchant","",[])("products/update",{})
 
+
+class Decisions(unittest.TestCase):
+    def test_query_page_pair(self):
+        class Search(Fake):
+            def __call__(self,path,body=None):
+                if body and body.get("dimensions")==["date","query","page"]:
+                    return {"rows":[{"keys":["2025-01-01","letters","/products/x"],"clicks":0}]}
+                return super().__call__(path,body)
+        rows=[d for k,_,d in search.read(Search(),"site","a","b") if k=="queryPage"]
+        self.assertEqual(rows,[dict(query="letters",url="/products/x",clicks=0)])
+
+    def test_processed_attributes(self):
+        class Merchant(Fake):
+            def pages(self,path,*args):
+                if "products/" in path:
+                    yield dict(offerId="a",name="b",productAttributes=dict(price={"amountMicros":"0"},imageLink="https://example.invalid/a.jpg"))
+        item=next(d for k,_,d in merchant.read(Merchant(),"1","a","b") if k=="products")
+        self.assertEqual(item["price"]["amountMicros"],"0")
+        self.assertEqual(item["imageLink"],"https://example.invalid/a.jpg")
+        self.assertIsNone(item["salePrice"])
