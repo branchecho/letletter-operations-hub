@@ -166,7 +166,7 @@ export function imageGroups(entries: Entry[]) {
     for (const i of Array.isArray(p.issues) ? p.issues : []) {
       if (!/image/i.test(i.code)) continue;
       const confirmed =
-        i.attribute === "image_link" || i.attribute === "imageLink";
+        /^image[ _]?link$/i.test(String(i.attribute ?? "").trim());
       const url = String(i.attribute && !confirmed ? "" : (p.imageLink ?? ""))
         .trim()
         .split("#")[0];

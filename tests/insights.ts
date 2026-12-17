@@ -253,4 +253,5 @@ test("Do not treat an unrelated main image as a confirmed issue", () => {
   assert.equal(issue("additional_image_link").url, "");
   assert.equal(issue("").confirmed, false);
   assert.equal(issue("image_link").confirmed, true);
+  assert.equal(issue("image link").confirmed, true);
 });
