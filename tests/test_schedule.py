@@ -10,7 +10,8 @@ class Schedule(TestCase):
         db.execute.return_value.fetchone.return_value = (False,)
         for hour, expected in [(22, 15), (23, 16)]:
             self.assertFalse(collected_this_morning(db, "merchant", datetime(2026,12,16,hour,23,tzinfo=timezone.utc)))
-            source, cutoff = db.execute.call_args.args[1]
+            source, cutoff, end = db.execute.call_args.args[1]
+            self.assertEqual(end.isoformat(),"2026-12-16")
             self.assertEqual(source, "merchant")
             self.assertEqual(cutoff.astimezone(timezone.utc), datetime(2026,12,expected,23,tzinfo=timezone.utc))
 

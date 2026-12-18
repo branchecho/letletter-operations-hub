@@ -19,6 +19,7 @@ function display(v: unknown) {
   return typeof v === "string" ? v : JSON.stringify(v);
 }
 type Product = {
+  fingerprint?: string;
   checks: Check[] | null;
   checked_at: string | null;
   version: number | null;
@@ -38,6 +39,7 @@ type Product = {
 type Job = {
   completed_at?: string | null;
   id: string;
+  fingerprint?: string;
   product_id: string;
   state: string;
   note: string | null;
@@ -295,12 +297,13 @@ export function Live({
   }
   async function change(job?: Job, patch?: Partial<Job>) {
     if (preview || !db || !patch) return;
-    const r = await (job
-      ? db
-          .from("ll_optimization_tasks")
-          .update(patch ?? {})
-          .eq("id", job.id)
-      : db.from("ll_optimization_tasks").insert(patch)
+    const r = await (
+      job
+        ? db
+            .from("ll_optimization_tasks")
+            .update(patch ?? {})
+            .eq("id", job.id)
+        : db.from("ll_optimization_tasks").insert(patch)
     )
       .select("id")
       .single();
@@ -417,15 +420,32 @@ export function Live({
         target,
         age,
         shop: last,
+        failures: logs.filter(
+          (l) =>
+            l.status === "failed" &&
+            l.started_at >
+              (logs.find((x) => x.status === "success")?.started_at ?? ""),
+        ).length,
         shopOk: logs.find((l) => l.status === "success")?.finished_at,
         refresh,
-        add: (product_id, priority, note) =>
+        add: (product_id, priority, note) => {
+          const previous = jobs.find(
+            (j) =>
+              j.product_id === product_id &&
+              j.week_start === monday() &&
+              ["done", "removed"].includes(j.state) &&
+              j.fingerprint ===
+                items.find((p) => p.id === product_id)?.fingerprint,
+          );
+          if (previous)
+            return void change(previous, { state: "review", priority });
           void change(undefined, {
             product_id,
             week_start: monday(),
             priority,
             note,
-          }),
+          });
+        },
       }}
       items={items}
       g={+g}

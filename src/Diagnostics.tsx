@@ -1,3 +1,4 @@
+import { preferences } from "./ActionPlan";
 import { useEffect, useState } from "react";
 import { db } from "./client";
 import { Table } from "./Table";
@@ -120,6 +121,7 @@ export function Diagnostics({
     dim,
     day(days),
     day(days * 2),
+    preferences(),
   );
   function product(id: string) {
     return (

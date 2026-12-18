@@ -1,3 +1,4 @@
+import { PinterestPlan, preferences } from "./ActionPlan";
 import { lastView, rememberView, report as cacheReport } from "./reportCache";
 import { Diagnostics } from "./Diagnostics";
 import { Effects } from "./EffectPanel";
@@ -267,7 +268,7 @@ export function Channels({
         events={result.events}
       />
     );
-  const byProduct = insights(matched);
+  const byProduct = insights(matched, preferences());
   const focus = byProduct.filter((x) => x.advice.length);
   const names = new Map(items.map((p) => [p.id, p.title]));
   const scores = new Map(items.map((p) => [p.id, p.score]));
@@ -393,6 +394,30 @@ export function Channels({
           {shown[0]?.row.day ?? "—"}
           {dim && snapshots.has(dim) ? "（单次快照）" : ""}
         </p>
+      )}
+      {g === 5 && b === 3 && !pid && (
+        <PinterestPlan items={items} entries={matched} />
+      )}
+      {g === 2 && b === 2 && (
+        <details>
+          <summary>免费展示对账 · 按自然日核对商品明细与全店汇总</summary>
+          {matched.some((e) => e.row.report === "organic_check") ? (
+            <Table
+              rows={matched
+                .filter((e) => e.row.report === "organic_check")
+                .map(({ row: r }) => ({
+                  日期: r.day,
+                  结果: String(r.payload.result),
+                  汇总曝光: String(r.payload.totalImpressions ?? "—"),
+                  明细曝光: String(r.payload.detailImpressions ?? "—"),
+                  汇总点击: String(r.payload.totalClicks ?? "—"),
+                  明细点击: String(r.payload.detailClicks ?? "—"),
+                }))}
+            />
+          ) : (
+            <p>此周期无对账快照。缺少明细不代表零曝光。</p>
+          )}
+        </details>
       )}
       {rollup}
       <Diagnostics

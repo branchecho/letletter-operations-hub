@@ -287,3 +287,37 @@
 .ll-summary a:hover {
   color: var(--purple);
 }
+
+.ll-plan {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  margin: 8px 0;
+}
+.ll-plan p {
+  white-space: pre-wrap;
+}
+.ll-plan img {
+  object-fit: contain;
+  vertical-align: middle;
+  border-radius: 8px;
+}
+.ll-plan form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.ll-plan input {
+  width: 80px;
+}
+.ll-plan button {
+  margin: 5px;
+}
+.ll-plan summary {
+  cursor: pointer;
+  color: #7836b4;
+}
+.ll-recs .ll-plan details summary {
+  display: block;
+  padding: 8px;
+}

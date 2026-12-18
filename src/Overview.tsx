@@ -1,3 +1,5 @@
+import { ActionPlan, Thresholds, preferences } from "./ActionPlan";
+import { plan } from "./opportunity";
 import {
   Box,
   CircleCheck,
@@ -35,6 +37,7 @@ export type Context = {
   target: number;
   age: number;
   shop?: { status: string; finished_at: string | null };
+  failures?: number;
   shopOk?: string | null;
   refresh: () => void;
   add: (id: string, priority: number, note: string) => void;
@@ -188,7 +191,7 @@ export function Overview({
     });
     return { s, ok, state, end, n, metrics, name: names[i] };
   });
-  const rec = recommend(items, entries, ctx.jobs, ctx.target, ctx.age, days);
+  const [thresholds, configure] = useState(preferences);
   const scored = items.filter((p) => p.score != null);
   const score = scored.length
     ? (scored.reduce((n, p) => n + p.score!, 0) / scored.length).toFixed(1)
@@ -214,7 +217,31 @@ export function Overview({
     "page",
     day(days),
     day(2 * days),
+    thresholds,
   ).filter((r) => r.tip !== "—");
+  const rising = new Set(
+    seo.filter((q) => q.reason.includes("持续增长")).map((q) => q.url),
+  );
+  const growing = new Set(
+    entries.flatMap((e) =>
+      e.pid &&
+      e.row.source === "search" &&
+      e.row.report === "page" &&
+      rising.has(String(e.row.payload.url))
+        ? [e.pid]
+        : [],
+    ),
+  );
+  const rec = recommend(
+    items,
+    entries,
+    ctx.jobs,
+    ctx.target,
+    ctx.age,
+    days,
+    thresholds,
+    growing,
+  );
   const offersSeen = entries.some(
     (e) => e.row.source === "merchant" && e.row.report === "products",
   );
@@ -256,11 +283,18 @@ export function Overview({
               ? "同步失败"
               : "尚未连接",
       time: ctx.shopOk,
+      failures: ctx.failures,
     },
     ...stats.map((t) => ({
       name: t.name,
       state: t.state,
       time: t.ok?.finished,
+      failures: runs.filter(
+        (r) =>
+          r.source === t.s &&
+          r.status === "failed" &&
+          (!t.ok || r.started > t.ok.started),
+      ).length,
     })),
   ];
   const affected = new Set([...review, ...fixes].map((p) => p.id));
@@ -317,6 +351,7 @@ export function Overview({
               {[...new Set(r.tips)].map((t) => (
                 <p key={t}>{t}</p>
               ))}
+              <ActionPlan p={r.p} />
               <footer>
                 <a href={detail(r.p.id)}>查看商品</a>　
                 <a
@@ -343,7 +378,14 @@ export function Overview({
                       )
                     }
                   >
-                    添加优化任务
+                    {ctx.weekly.some(
+                      (j) =>
+                        j.product_id === r.p.id &&
+                        j.state === "done" &&
+                        j.fingerprint === r.p.fingerprint,
+                    )
+                      ? "重新复查任务"
+                      : "添加优化任务"}
                   </button>
                 )}
               </footer>
@@ -358,6 +400,7 @@ export function Overview({
       "queryPage",
       day(7),
       day(14),
+      thresholds,
     ).filter((q) => q.now);
     const lines = [
       "# LetLetter 每周运营报告 · " + day(7) + " 至 " + day(1),
@@ -466,6 +509,8 @@ export function Overview({
           " · 预期改善 " +
           r.goal,
       ),
+      "### Pinterest 本周内容建议",
+      ...plan(items, entries, thresholds).lines,
       "## 8. 上周任务效果",
       ...(!events
         ? ["追踪记录暂不可用，无法判断效果。"]
@@ -536,6 +581,7 @@ export function Overview({
           ),
         )}
         <h3>商品关联与优先复核</h3>
+        <Thresholds value={thresholds} update={configure} />
         {recList}
       </section>
     );
@@ -747,6 +793,7 @@ export function Overview({
           <h3>本周优先优化 · TOP {ctx.target}</h3>
           <a href="#/1/2">管理任务 ↗</a>
         </div>
+        <Thresholds value={thresholds} update={configure} />
         {recList}
       </article>
       <article>
@@ -795,6 +842,7 @@ export function Overview({
               }
             >
               {t.state}
+              {t.failures ? " · 连续失败 " + t.failures + " 次" : ""}
             </small>
           </a>
         ))}

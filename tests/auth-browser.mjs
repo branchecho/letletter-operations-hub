@@ -69,7 +69,7 @@ export async function authChecks(page, root, catalog=false) {
         return reply([{namespace:"fixture",key:"sample",definition:{name:"Sample",type:"boolean",validations:[]},total:2,filled:1,examples:[false],checked_at:"2026-01-01",unresolved:0,draft:{}}])
       }
       assert.equal(req.method(),"GET")
-      if(api==="ll_products")return reply({seo_title:null,seo_description:null,collections:[]})
+      if(api==="ll_products")return reply({title:"Test Patch",description:"Test product description.",seo_title:null,seo_description:null,collections:[]})
       if(api==="ll_product_variants")return reply([{id:"gid://shopify/ProductVariant/2",product_id:"gid://shopify/Product/1",title:"A",sku:"LL-QA",price:0,currency:"USD",inventory_quantity:0}])
       if(layout && api==="ll_sync_logs") return reply([{status:"success",finished_at:new Date().toISOString()}])
       if(api==="ll_catalog"){
@@ -201,6 +201,15 @@ export async function authChecks(page, root, catalog=false) {
       }
     }
     await page.setViewportSize({width:1440,height:900})
+    await page.locator(".ll-recs > details > summary").first().click({timeout:5000})
+    await page.getByText("查看原文及英文草稿").first().click()
+    await page.locator(".ll-plan summary").filter({hasText:"SEO Title"}).first().click()
+    await page.getByText("Test Patch | LetLetter",{exact:true}).first().waitFor({timeout:5000})
+    await page.getByText("曝光观察门槛",{exact:false}).first().click()
+    await page.locator('input[name=n0]').fill("15")
+    await page.locator(".ll-plan form button").click()
+    await page.getByText(/15 \/ 50 \/ 100/).first().waitFor({timeout:5000})
+    console.log("Recommendation drafts and configurable observation bands OK")
     layout=false
     await page.reload()
     await page.getByLabel("趋势指标").selectOption({label:"自然点击"})

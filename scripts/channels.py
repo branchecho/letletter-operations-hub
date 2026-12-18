@@ -72,6 +72,10 @@ class API:
             params[name]=token
 
 
+def reporting_end(now):
+    return now.astimezone(timezone(timedelta(hours=8))).date()-timedelta(days=1)
+
+
 def collected_this_morning(db, source, now):
     local = now.astimezone(timezone(timedelta(hours=8)))
     cutoff = local.replace(hour=7,minute=0,second=0,microsecond=0)
@@ -79,8 +83,8 @@ def collected_this_morning(db, source, now):
         cutoff -= timedelta(days=1)
     return db.execute(
         "select exists(select 1 from public.ll_channel_runs "
-        "where source=%s and status='success' and finished >= %s)",
-        (source,cutoff),
+        "where source=%s and status='success' and finished >= %s and until_day >= %s)",
+        (source,cutoff,reporting_end(now)),
     ).fetchone()[0]
 
 
@@ -88,9 +92,8 @@ def run(db,source,resource,api):
     if os.getenv("SCHEDULED_SYNC")=="true" and collected_this_morning(db,source,datetime.now(timezone.utc)):
         return
     last=db.execute("select max(until_day) from public.ll_channel_runs where source=%s and status='success'",(source,)).fetchone()[0]
-    today=datetime.now(timezone.utc).date()
-    end=today-timedelta(days=1)
-    start=today-timedelta(days=90)
+    end=reporting_end(datetime.now(timezone.utc))
+    start=end-timedelta(days=89)
     if last and os.getenv("FULL_SYNC")!="true":
         start=max(start,min(last,end)-timedelta(days=6))
     run_id=db.execute("insert into public.ll_channel_runs(source,until_day,status) values(%s,%s,'running') returning id",(source,end)).fetchone()[0]

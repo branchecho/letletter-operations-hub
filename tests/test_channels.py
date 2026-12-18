@@ -106,3 +106,11 @@ class Decisions(unittest.TestCase):
         self.assertEqual(item["price"]["amountMicros"],"0")
         self.assertEqual(item["imageLink"],"https://example.invalid/a.jpg")
         self.assertIsNone(item["salePrice"])
+
+class Reconciliation(unittest.TestCase):
+    def test_no_imputation(self):
+        rows = list(merchant.reconcile(Fake(),"accounts/1","2026-01-01","2026-01-02",[]))
+        self.assertEqual(rows[0][2]["result"],"两端均无记录")
+        self.assertIsNone(rows[0][2]["totalClicks"])
+        self.assertEqual(rows[1][2]["result"],"无商品明细")
+        self.assertEqual(rows[1][2]["totalClicks"],0)

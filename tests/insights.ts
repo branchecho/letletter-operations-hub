@@ -162,7 +162,8 @@ test("GSC declines require comparable windows and a sufficient sample", () => {
     searchGroups(hits.slice(n), "page", "2025-01-08", "2025-01-01")[0];
   assert.match(evaluate(0).reason, /曝光下降.*排名下降/);
   assert.doesNotMatch(evaluate(1).reason, /下降/);
-  assert.equal(evaluate(13).reason, "待观察");
+  assert.equal(evaluate(13).reason, "初步观察");
+  assert.equal(evaluate(13).tip, "—");
 });
 test("Effect windows exclude change date, sparse windows stay null", () => {
   const rows = hits.map((row) => ({ ...sample("1"), row }));
@@ -254,4 +255,79 @@ test("Do not treat an unrelated main image as a confirmed issue", () => {
   assert.equal(issue("").confirmed, false);
   assert.equal(issue("image_link").confirmed, true);
   assert.equal(issue("image link").confirmed, true);
+});
+
+import {
+  bands,
+  defaults,
+  stage,
+  plan,
+  drafts,
+  opportunity,
+} from "../src/opportunity";
+test("observation bands are configurable, volume and position influence score", () => {
+  assert.deepEqual(
+    [19, 20, 49, 50, 99, 100].map((n) => stage(n, defaults)),
+    [0, 1, 1, 2, 2, 3],
+  );
+  assert.deepEqual(bands("10,30,60"), [10, 30, 60]);
+  assert.deepEqual(bands("30,20,0"), defaults);
+  assert.ok(
+    opportunity(50, 0, 10, defaults).points >
+      opportunity(20, 0, 40, defaults).points,
+  );
+  assert.equal(opportunity(50, 4, 3, defaults).points, 0);
+});
+test("later disapproval can reopen work but stale snapshot cannot", () => {
+  const e = sample("1");
+  e.row.payload.issues = [{ code: "price_mismatch", severity: "DISAPPROVED" }];
+  const done = {
+    id: "1",
+    product_id: "1",
+    state: "done",
+    week_start: "2025-12-29",
+    completed_at: "2026-01-01",
+    note: null,
+  };
+  assert.equal(recommend(products, [e], [done], 10, 0).length, 0);
+  e.row.day = "2026-01-02";
+  assert.equal(recommend(products, [e], [done], 10, 10000)[0].priority, "高");
+});
+test("Pinterest ranks by observed engagement and de-duplicates daily records", () => {
+  const row = (report: string, payload: Record<string, unknown>): Entry => ({
+    ...sample("1"),
+    row: { report, source: "pinterest", payload, day: "2026-12-17" },
+  });
+  const d = row("daily", {
+    pin: "9",
+    IMPRESSION: 70,
+    SAVE: 3,
+    OUTBOUND_CLICK: 0,
+  });
+  const entries = [
+    row("boards", { id: "a", name: "Ideas" }),
+    row("pins", { board: "a", pin: "9" }),
+    d,
+    d,
+  ];
+  const s = plan(products, entries, defaults);
+  assert.equal(s.best[0].n, 70);
+  assert.equal(s.weak.length, 1);
+  assert.equal(s.missing.length, 1);
+  assert.equal(insights(entries)[0].saves, 3);
+  assert.equal(recommend(products, entries, [], 10, 0)[0].p.id, "1");
+  assert.equal(plan(products, [d], defaults).missing.length, 0);
+});
+test("drafts preserve measurements and supplied descriptions", () => {
+  const r = drafts({
+    title: "Letter Sticker – 1.6–2cm",
+    description: "First. Second. Third.",
+    seo_description: null,
+    seo_title: null,
+    alt: null,
+  });
+  assert.equal(r.length, 5);
+  assert.ok(r[0].after.includes("1.6–2 cm"));
+  assert.equal(r[3].after.replace(/\s+/g, " "), "First. Second. Third.");
+  assert.ok(!r.some((x) => x.after.includes("Iron-On")));
 });

@@ -1,3 +1,4 @@
+import { defaults, stage, type Bands } from "./opportunity";
 import type { SourceRow } from "./association";
 import { insights } from "./insights";
 export type Entry = {
@@ -10,6 +11,7 @@ export type ProductInfo = {
   id: string;
   title: string;
   url: string | null;
+  sku?: string | null;
   image?: string | null;
   score?: number | null;
   status?: string;
@@ -33,6 +35,7 @@ export function searchGroups(
   dim: string,
   start: string,
   previous: string,
+  t: Bands = defaults,
 ) {
   const groups = new Map<
     string,
@@ -91,7 +94,7 @@ export function searchGroups(
         comparable = days > 0 && now?.days === days && prev?.days === days;
       const flags: string[] = [],
         tips: string[] = [];
-      if (now && now.n >= 100) {
+      if (now && now.n >= t[2]) {
         if (now.c === 0) flags.push("有曝光无点击");
         if (now.c / now.n < 0.02) {
           flags.push("高曝光低点击");
@@ -106,7 +109,7 @@ export function searchGroups(
           flags.push("接近首页");
           tips.push("商品描述补充使用场景、材质与选择指南，检查分类内链");
         }
-        if (comparable && prev.n >= 100) {
+        if (comparable && prev.n >= t[2]) {
           if (now.n <= prev.n * 0.7) flags.push("曝光下降 ≥30%");
           if (
             now.position &&
@@ -141,7 +144,13 @@ export function searchGroups(
         comparable,
         reason:
           flags.join(" · ") ||
-          (!now || now.n < 100 ? "待观察" : "暂无明显机会"),
+          (!now || now.n < t[0]
+            ? "待观察"
+            : now.n < t[2]
+              ? stage(now.n, t) === 1
+                ? "初步观察"
+                : "重点观察"
+              : "暂无明显机会"),
         tip: tips.join("；") || "—",
       };
     })
@@ -165,8 +174,9 @@ export function imageGroups(entries: Entry[]) {
     const p = r.payload;
     for (const i of Array.isArray(p.issues) ? p.issues : []) {
       if (!/image/i.test(i.code)) continue;
-      const confirmed =
-        /^image[ _]?link$/i.test(String(i.attribute ?? "").trim());
+      const confirmed = /^image[ _]?link$/i.test(
+        String(i.attribute ?? "").trim(),
+      );
       const url = String(i.attribute && !confirmed ? "" : (p.imageLink ?? ""))
         .trim()
         .split("#")[0];
@@ -203,8 +213,10 @@ export function recommend(
   limit: number,
   minAge: number,
   days = 7,
+  t: Bands = defaults,
+  growing: ReadonlySet<string> = new Set(),
 ) {
-  const per = new Map(insights(entries).map((x) => [x.id, x]));
+  const per = new Map(insights(entries, t).map((x) => [x.id, x]));
   const dates = entries
     .filter((e) => e.row.report === "queryPage" && e.pid)
     .map((e) => e.row.day)
@@ -215,6 +227,7 @@ export function recommend(
         "queryPage",
         dates[0],
         dates[0],
+        t,
       )
     : [];
   const byUrl = new Map<string, string>();
@@ -231,7 +244,7 @@ export function recommend(
   const queries = new Map<string, string>();
   for (const q of paired) {
     const id = byUrl.get(q.url);
-    if (id && q.now && q.now.n >= 100 && q.tip !== "—" && !queries.has(id))
+    if (id && q.now && q.now.n >= t[2] && q.tip !== "—" && !queries.has(id))
       queries.set(
         id,
         q.name + " · " + q.now.n + " 次曝光 / " + q.now.c + " 次点击。" + q.tip,
@@ -257,7 +270,27 @@ export function recommend(
         (t) => t.state === "done" || t.state === "removed",
       );
       const active = tasks.some((t) => !closed.includes(t));
+      const closedAt = closed
+        .map((j) => j.completed_at?.slice(0, 10) || j.week_start)
+        .sort()
+        .at(-1);
+      const fresh =
+        !!closedAt &&
+        closed.some((j) => j.state === "done") &&
+        m?.urgent &&
+        entries.some(
+          (e) =>
+            e.pid === p.id &&
+            e.row.source === "merchant" &&
+            e.row.day > closedAt &&
+            Array.isArray(e.row.payload.issues) &&
+            e.row.payload.issues.some(
+              (i) =>
+                i.severity === "DISAPPROVED" || i.code === "price_mismatch",
+            ),
+        );
       if (
+        !fresh &&
         !active &&
         closed.length &&
         (!p.fingerprint ||
@@ -265,9 +298,15 @@ export function recommend(
       )
         return [];
       const query = queries.get(p.id);
+      const growth = growing.has(p.id);
       const covered = coverage.get(p.id)?.size ?? 0;
       if (
         !m?.urgent &&
+        !m?.automaticPrice &&
+        !growth &&
+        !query &&
+        !(m?.search.points && m.search.level >= 2) &&
+        !(m?.pins && (m.pinImpressions ?? 0) >= t[1]) &&
         Date.now() - Date.parse(p.published_at) < minAge * 86400000 &&
         !p.issues?.some((i) => ["title", "images", "variants"].includes(i.code))
       )
@@ -276,6 +315,12 @@ export function recommend(
       const tips = [
         ...new Set([
           ...(m?.advice ?? []),
+          ...(fresh ? ["完成后仍检测到严重渠道异常，请核对最新拒登状态"] : []),
+          ...(growth
+            ? [
+                "完整可比周期内页面曝光分段增长，保留有效标题，补充已核实的使用场景及相关内链。",
+              ]
+            : []),
           ...(query ? [query] : []),
           ...content
             .filter((i) => !/^(alt|sku)_/.test(i.code))
@@ -299,11 +344,20 @@ export function recommend(
       if (!tips.length) return [];
       const severe = !!m?.urgent,
         seo =
+          growth ||
           !!query ||
-          ((m?.impressions ?? 0) >= 100 &&
+          ((m?.impressions ?? 0) >= t[2] &&
             ((m?.clicks ?? 0) / (m?.impressions || 1) < 0.02 ||
               (Number(m?.position) >= 8 && Number(m?.position) <= 20)));
       const views = (m?.views ?? 0) >= 100 && m?.purchased === 0;
+      const pin = !!m?.pins && !!m.advice.some((x) => /Pinterest|收藏/.test(x));
+      const potential =
+        (m?.automaticPrice ? 5 : 0) +
+        (m?.search.points ?? 0) +
+        (m?.pins ?? 0) +
+        (growth ? 3 : 0) +
+        (query ? 3 : 0) +
+        (views ? 3 : 0);
       const photos = pictures
         .filter((g) => g.products.has(p.id) && g.url)
         .map((g) => g.url);
@@ -311,6 +365,21 @@ export function recommend(
         "健康度 " + (p.score ?? "—"),
         m?.rejected ? "拒登 " + m.rejected + " 个 Offer" : "",
         covered ? "页面明细 " + covered + "/" + days + "天" : "",
+        m?.pinImpressions != null
+          ? "Pinterest " +
+            m.pinImpressions +
+            " 曝光 / " +
+            (m.saves ?? "—") +
+            " 收藏 / " +
+            (m.outbound ?? "—") +
+            " 站外点击"
+          : "",
+        m?.impressions != null
+          ? "CTR " +
+            (m.ctr ?? "—") +
+            " · " +
+            ["待观察", "初步观察", "重点观察", "正式分析"][m.search.level]
+          : "",
         m?.position != null ? "平均排名 " + m.position : "",
         m?.impressions != null
           ? "搜索曝光 " + m.impressions + " / 点击 " + m.clicks
@@ -323,6 +392,7 @@ export function recommend(
       return [
         {
           p,
+          potential,
           photos,
           tips,
           imageAdvice: (m?.advice ?? []).filter((t) =>
@@ -336,20 +406,29 @@ export function recommend(
           covered,
           goal: severe
             ? "恢复展示资格"
-            : seo
-              ? "自然点击率与排名"
-              : views
-                ? "核实购买漏斗"
-                : photos.length
-                  ? "减少图片问题"
-                  : "减少内容缺失与数据异常",
-          priority: severe ? "高" : seo || views ? "中" : "常规",
+            : m?.automaticPrice
+              ? "核对自动调价与实际售价"
+              : seo
+                ? "自然点击率与排名"
+                : pin
+                  ? "提高站外点击和收藏"
+                  : views
+                    ? "核实购买漏斗"
+                    : photos.length
+                      ? "减少图片问题"
+                      : "减少内容缺失与数据异常",
+          priority: severe
+            ? "高"
+            : m?.automaticPrice || seo || views || pin
+              ? "中"
+              : "常规",
         },
       ];
     })
     .sort(
       (a, b) =>
         Number(b.severe) - Number(a.severe) ||
+        b.potential - a.potential ||
         Number(b.seo) - Number(a.seo) ||
         Number(b.views) - Number(a.views) ||
         (a.seo && b.seo ? b.covered - a.covered : 0) ||

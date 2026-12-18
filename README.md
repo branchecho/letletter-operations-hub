@@ -1,48 +1,27 @@
-> **共享项目警告** 旧版 supabase/migrations 不适用于共享库。不要运行旧脚本或 db push。仅先执行 [只读清单](docs/v1.1/01-readonly.sql)。
-> V1.1 未发布 · [审计](docs/v1.1/audit.md) · [认证设计](docs/v1.1/design.md) · [版本记录](docs/v1.1/CHANGELOG.md)
+# LetLetter Operations Hub · V1.2
 
-# LetLetter Operations Hub · v1.1.0
+[运营工作台](https://branchecho.github.io/letletter-operations-hub/) · [版本记录](CHANGELOG.md) · [决策口径](docs/operations-decision.md) · [认证设计](docs/v1.1/design.md)
 
-独立项目，建议仓库名 `letletter-operations-hub`。[在线演示](https://branchecho.github.io/letletter-operations-hub/) · [系统设计](docs/design.md)。本地需联网认证，请勿使用旧版离线演示。源码以 package.json 所在目录为根目录。
+工作台通过 Supabase Auth 和 ll_access 验证业务访问权限，RLS 限制操作范围。Shopify、Merchant Center、Search Console、GA4 和 Pinterest 由后台采集。工作台读取已授权的数据库记录，切换窗口不会触发外部平台同步。本站不调用付费 AI 服务。
 
-## 本地开发
+## 本地运行
 
-复制 .env.example 为 .env.local，填写项目 URL 与 publishable key。运行 npm run build 后运行 npm run preview -- --host 127.0.0.1 --port 5173 --strictPort。运行 npm run test:rls 在内存 PostgreSQL 验证迁移。[第四阶段操作单](docs/v1.1/phase4.md)。
+使用 Node.js 22.16+ 和 Python 3.12。执行 `npm ci`，将 .env.example 中前端需要的 Supabase URL 和公开 publishable key 填入被忽略的 .env.local，设置 `VITE_DATA_MODE=live` 后执行 `npm run dev`。禁止把数据库密码、OAuth 授权或同步角色密钥放入 VITE 变量。演示构建不能用于验收实际数据。
 
-Node.js 22.16+，执行 `npm ci`、`npm run dev`。生产检查用 `npm run build` 和 `npm run preview`。哈希路由和相对资源路径兼容 Pages 子目录。
+## 工作台使用
 
-必须通过 Supabase 登录和 ll_access 授权。缺少配置时关闭访问。所有业务数据均为模拟，任务、历史、权重与设置按用户保存在此浏览器 localStorage，不跨设备同步，退出不会删除。请勿填写敏感信息。页面更新日期代表样本生成时间。日期选择作用于各渠道趋势与区间指标，商品为当前快照，周报固定近七天。日志为连接状态示例。
+- 运营总览和周报使用跨平台推荐，健康度独立计算。默认以北京时间昨天为周期终点，指标使用各平台报表日。覆盖不足时不计算环比。GA4 的购买事件独立于 Shopify 订单。
+- 展开 TOP 推荐，点击「查看原文及英文草稿」按需读取商品及主图。逐字段核实并复制，手动进入 Shopify 修改。记录修改内容后按 7、14、28 天复查。周报可在浏览器导出，禁止将真实报告、抓取结果和密钥提交至仓库。
+- Pinterest 数据分析按已匹配商品提供内容候选。人工关联优先，未匹配记录需先核实链接。Merchant 免费展示对账仅比较同一范围的汇总和明细，缺失记录显示为空。
 
-## 操作验收
+## 同步与排障
 
-1. 登录并通过授权后，切换近 7、30、90 天并检查趋势。
-2. 商品运营 → 全站商品，按 SKU 搜索，点击表头排序。详情查看八项检查。演示检查按通过得满分、失败零分计算。
-3. 老商品优化清单推荐上架至少 90 天、低于 80 分且尚无任务的商品。也可从全站商品手动添加。每次保存生成历史快照。手录的优化后评分仅作记录，商品分数仍由八项检查计算。演示商品无后台 ID。未来填入经核对的 Shopify 数字 ID 与店铺 handle 后可跳转。
-4. 系统设置 → 商品评分规则。非负整数合计 100 可保存。顺序为标题、SEO、描述及 GEO、图片、SKU 及变体、Metafields、Collection、购买信息。修改后刷新验证持久化。同步及 SKU 配置仅作界面演示。
+Shopify 使用 .github/workflows/collect.yml。其余渠道使用 channels.yml 中各自的受限环境。北京时间 07:23 和 09:43 计划运行，依实际调度时间启动。当天成功覆盖目标日期后跳过重复采集。手动执行 Private channel reports 时选择来源，verify_only 仅验证授权，Pinterest 验证会轮换加密令牌。full 重新读取 90 天，正式执行前复核范围。
 
-## Supabase
+先看 Actions 的各步骤，再核对 ll_channel_runs、ll_sync_logs 和业务数据最新日期。检查 GitHub 通知收件设置及实际失败送达情况。Supabase 项目 Database → Backups 中核对最近恢复点、保留期限和恢复演练。共享库不得针对单一工作台直接执行整库恢复。仅使用已审查的增量迁移，不要批量执行旧 SQL、db push 或改动 wp_ 对象。
 
-共享项目仅按 V1.1 审核流程操作。
+## 检查与发布
 
-## 发布
+运行 `npm run typecheck`、`npm run lint`、`npm test`、`npm run build`、`node tests/decisions.mjs`、`node tests/pinterest-rls.mjs` 和 `python -m unittest discover -s tests`。Python 依赖版本见对应工作流。RLS 测试使用本地临时数据库。
 
-将源码包解压后连同 .github 等隐藏文件推送到 GitHub 仓库 main。Settings → Pages → Source 选择 GitHub Actions。仅在第六阶段确认后部署。在 Actions Variables 设置 VITE_SUPABASE_URL 和 VITE_SUPABASE_PUBLISHABLE_KEY，缺失时应用关闭访问。每次推送自动部署，也可手动运行 Pages。授权用户方可进入演示工作台。Pages 静态资源公开，切勿嵌入真实运营数据。
-
-采集模板每天北京时间 06:17 或手动执行。Python 3.12 运行 `python scripts/collect.py` 应输出分数 65、写入 0。无平台请求、无 OpenAI、无数据库写入。后续在 fetch 中接入适配器，从 scoring_rules 读取权重，并按各表唯一键幂等写入。每周系统可通过独立后端读取 weekly_reports 的 week_start 和 report，当前没有跨系统通信。
-
-
-## v1.0.0 增量内容及验收
-
-- 232px 导航可折叠到 68px。总览依次展示 12 项指标、待处理问题、趋势、优化候选和连接状态。
-- 商品详情新增七个标签页，异常与优化机会支持规则扫描、暂缓、完成和复检。周报页可选平台或整包导出。商品详情可单独导出 Excel、CSV、JSON。
-- 执行 npm run typecheck、npm run lint、npm test、npm run build、npm run browser。浏览器测试需要已安装 Google Chrome，使用本地生产预览，通过浏览器拦截测试响应，禁止连接生产账号。7 个单元测试，27 个菜单路由与 7 个详情标签，1280、1440、1920 和 390 像素布局，深链刷新与下载冒烟测试。
-- 未完成真实数据适配、数据库实测、跨设备任务持久化和逐商品历史回填。真实数据对比必须等完整前后窗口。公开仓库只发布模拟数据。
-
-## Shopify 只读接入准备
-
-1. 核实店铺的永久 myshopify.com 域名及管理员权限。在 Shopify Dev Dashboard 创建同组织自用应用，在版本中先申请 read_products，按实际库存需求另加 read_inventory。发布版本并由店铺管理员安装。
-2. 同组织且符合条件时使用 [Client credentials grant](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/client-credentials-grant)。其他情况使用 Shopify 授权码流程。客户端 ID、密钥以 SHOPIFY_CLIENT_ID、SHOPIFY_CLIENT_SECRET 放入受保护环境的 GitHub Actions Secrets。域名用 SHOPIFY_SHOP_DOMAIN。按需动态获取短期令牌，禁止输出令牌或在前端换取令牌。
-3. 在隔离测试库验证审定后的新迁移并验证匿名和越权请求被拒绝。认证开启后再实现 Python 只读 GraphQL Admin API 分页采集，按商品和变体 ID 幂等更新，检查限速和脱敏日志。先手动小批验证，再启用定时任务。不要将生产密钥放入公开演示的构建流程。
-## V1.2 本地开发版
-
-见 [本地验证和上线边界](docs/v1.2/local.md)。线上仍为 V1.1。
+通过验收并获得批准后合并 main。Pages 工作流按路径触发或手动运行，使用相对资源路径及哈希路由。发布后检查登录、权限、刷新、渠道明细与 Markdown 导出。异常时回退前端及同步代码到已验证提交，保留业务记录与续期密文。
