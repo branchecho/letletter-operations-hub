@@ -15,6 +15,7 @@ export const menu: Record<string, string[]> = {
     "Shopify 元字段管理",
   ],
   异常与优化机会: [],
+  "Google Ads": [],
 };
 export const platforms = [
   "Shopify",

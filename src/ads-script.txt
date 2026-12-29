@@ -1,0 +1,37 @@
+// LetLetter • daily reporting only. Keep this script private.
+function main() {
+ const account = AdsApp.currentAccount();
+ const customer = account.getCustomerId().replace(/\D/g,"");
+ if (customer !== "__CUSTOMER__") throw Error("Wrong Google Ads account");
+ const zone = account.getTimeZone();
+ const midnight = Date.parse(Utilities.formatDate(new Date(),zone,"yyyy-MM-dd")+"T00:00:00Z");
+ const days = {};
+ for (let i=30;i>0;i--) {
+  const day = new Date(midnight-i*86400000).toISOString().slice(0,10);
+  days[day]={day:day,campaigns:[],products:[]};
+ }
+ const dates=Object.keys(days);
+ function read(product) {
+  const fields=product?"segments.product_item_id, segments.product_title":"campaign.id, campaign.name";
+  const source=product?"shopping_performance_view":"campaign";
+  const rows=AdsApp.search("SELECT segments.date, "+fields+", metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value FROM "+source+" WHERE segments.date BETWEEN '"+dates[0]+"' AND '"+dates[29]+"'");
+  while(rows.hasNext()){
+   const row=rows.next(), s=row.segments, m=row.metrics;
+   days[s.date][product?"products":"campaigns"].push({
+    id:String(product?s.productItemId:row.campaign.id),
+    name:String((product?s.productTitle:row.campaign.name)||"—"),
+    cost:Number(m.costMicros||0)/1000000, clicks:Number(m.clicks||0),
+    impressions:Number(m.impressions||0),orders:Number(m.conversions||0),revenue:Number(m.conversionsValue||0)
+   });
+  }
+ }
+ read(false);
+ read(true);
+ if(AdsApp.getExecutionInfo().isPreview()){Logger.log("Preview OK. Run to sync.");return;}
+ const result=UrlFetchApp.fetch("https://yqdmbgfmjzlwvkvxkqev.supabase.co/rest/v1/rpc/ll_ads_ingest",{
+ method:"post",headers:{apikey:"__PUBLIC__"},contentType:"application/json",followRedirects:false,muteHttpExceptions:true,
+ payload:JSON.stringify({p_customer:customer,p_token:"__TOKEN__",p_currency:account.getCurrencyCode(),p_zone:zone,p_days:Object.values(days)})
+ });
+ if(result.getResponseCode()!==200||Number(result.getContentText())!==30)throw Error("Sync failed HTTP "+result.getResponseCode());
+ Logger.log("Synced 30 days through "+dates[29]);
+}

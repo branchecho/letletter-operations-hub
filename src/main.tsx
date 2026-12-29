@@ -1,3 +1,4 @@
+import { Ads } from "./Ads";
 import { Live } from "./Live";
 import { Metafields } from "./Metafields";
 const live = import.meta.env.VITE_DATA_MODE === "live";
@@ -35,6 +36,7 @@ const icons = [
   FileText,
   Settings,
   CircleAlert,
+  ChartColumn,
 ];
 const now = new Date().toLocaleString("zh-CN");
 function useSaved<T>(k: string, initial: T): [T, (v: T) => void] {
@@ -364,7 +366,7 @@ function App({ user, logout }: { user: string; logout: () => void }) {
         {a === "7" && (b === "5" || (live && b==="2")) ? (
           <Metafields live={live} />
         ) : live ? (
-          <Live route={route} />
+          a === "9" ? <Ads /> : <Live route={route} />
         ) : (import.meta.env.DEV || import.meta.env.MODE==="local-preview") &&
           b === "preview" &&
           (a === "8" || a === "1") ? (
