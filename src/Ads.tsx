@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { db } from "./client";
 import template from "./ads-script.txt?raw";
 type Row = {
@@ -103,7 +103,7 @@ export function Ads() {
     [script, S] = useState(""),
     [msg, M] = useState("加载中…"),
     [busy, B] = useState(false);
-  async function refresh() {
+  const refresh = useCallback(async () => {
     if (!db) {
       M("请先连接 Hub 数据库");
       return;
@@ -121,10 +121,10 @@ export function Ads() {
     set(list);
     A((old) => old || list[0]?.customer || "");
     M(list.length ? "" : "等待首次同步");
-  }
+  }, []);
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [refresh]);
   async function issue(revoke: boolean) {
     if (!db) return;
     const id = input.replace(/[- ]/g, "");
@@ -176,7 +176,7 @@ export function Ads() {
         minWidth: 0,
       }}
     >
-      <button onClick={refresh}>刷新数据</button>　{msg}
+      <button type="button" onClick={refresh}>刷新数据</button>　{msg}
       {last && (
         <>
           <p>
@@ -218,10 +218,10 @@ export function Ads() {
           value={input}
           onChange={(e) => I(e.target.value)}
         />{" "}
-        <button disabled={busy} onClick={() => issue(false)}>
+        <button type="button" disabled={busy} onClick={() => issue(false)}>
           生成脚本
         </button>{" "}
-        <button disabled={busy} onClick={() => issue(true)}>
+        <button type="button" disabled={busy} onClick={() => issue(true)}>
           停用我的密钥
         </button>
         {script && (
@@ -237,7 +237,7 @@ export function Ads() {
               value={script}
               onFocus={(e) => e.target.select()}
             />
-            <button
+            <button type="button"
               onClick={() =>
                 navigator.clipboard.writeText(script).then(
                   () => M("已复制"),
