@@ -311,32 +311,33 @@ function App({ user, logout }: { user: string; logout: () => void }) {
         <h2>✉ LetLetter</h2>
         <small>OPERATIONS HUB</small>
         <nav>
-          {Object.entries(menu).map(([g, children], i) => {
-            const Icon = icons[i];
-            return (
-              <div key={g}>
-                <a
-                  title={g}
-                  onClick={() => F(false)}
-                  className={group === g ? "on" : ""}
-                  href={"#/" + i + "/0"}
-                >
-                  <Icon size={18} />
-                  {g}
-                  {children.length > 0 && <ChevronDown size={14} />}
-                </a>
-                {group === g &&
-                  children.map((x, j) => (
-                    <a
-                      className={x === title ? "child on" : "child"}
-                      key={x}
-                      href={"#/" + i + "/" + j}
-                    >
-                      {x}
-                    </a>
-                  ))}
-              </div>
-            );
+          {[
+            {label:"运营总览", ids:[0,8]},
+            {label:"商品运营", ids:[1,2]},
+            {label:"Google Ads", ids:[9]},
+            {label:"流量分析", ids:[3,4,5]},
+            {label:"每周报告", ids:[6]},
+            {label:"系统设置", ids:[7]},
+          ].map(({label,ids})=>{
+            const Icon=icons[ids[0]];
+            const active=ids.some(i=>Object.keys(menu)[i]===group);
+            return <div key={label}>
+              <a title={label} onClick={()=>F(false)} className={active?"on":""} href={"#/"+ids[0]+"/0"}>
+                <Icon size={18}/>{label}
+                {(ids.length>1||ids[0]===7||ids[0]===9)&&<ChevronDown size={14} style={{transform:active?"rotate(180deg)":undefined}}/>}
+              </a>
+              {active&&ids.map(i=>{
+                const name=Object.keys(menu)[i];
+                const current=name===group;
+                const children=i===9?["广告系列与商品","搜索词报告"]:menu[name];
+                const channel=[2,3,4,5].includes(i);
+                return <div key={name}>
+                  {(channel||i===8)&&<a href={"#/"+i+"/0"} className={current?"child on":"child"} style={{fontWeight:600}}>{name}</a>}
+                  {(!channel||current)&&children.map((x,j)=>
+                    <a key={x} href={"#/"+i+"/"+j} style={channel?{paddingLeft:44}:undefined} className={current&&(+b||0)===j?"child on":"child"}>{x}</a>)}
+                </div>
+              })}
+            </div>
           })}
         </nav>
         <button type="button" onClick={logout}>
@@ -348,7 +349,7 @@ function App({ user, logout }: { user: string; logout: () => void }) {
           <button type="button" className="mobile" onClick={() => O(!open)}>
             <Menu />
           </button>
-          <h2>{title}</h2>
+          <h2>{a==="9"&&b==="1"?"Google Ads · 搜索词报告":title}</h2>
           <em>{live ? "真实数据" : "演示数据"}</em>
           {!live && (
             <>
@@ -366,7 +367,7 @@ function App({ user, logout }: { user: string; logout: () => void }) {
         {a === "7" && (b === "5" || (live && b==="2")) ? (
           <Metafields live={live} />
         ) : live ? (
-          a === "9" ? <Ads /> : <Live route={route} />
+          a === "9" ? <Ads search={b==="1"} /> : <Live route={route} />
         ) : (import.meta.env.DEV || import.meta.env.MODE==="local-preview") &&
           b === "preview" &&
           (a === "8" || a === "1") ? (
