@@ -10,7 +10,10 @@ type Row = {
   orders: number;
   revenue: number;
 };
+type Term = Row & { campaign: string; adGroup: string };
 type Day = {
+  terms?: Term[] | null;
+  terms_synced_at?: string | null;
   customer: string;
   day: string;
   zone: string;
@@ -95,7 +98,140 @@ function Report({ rows, total = false }: { rows: Row[]; total?: boolean }) {
     </div>
   );
 }
-export function Ads() {
+function Terms({ view }: { view: Day[] }) {
+  const [word, W] = useState(""),
+    [clicked, C] = useState(false),
+    [sort, T] = useState<"cost" | "clicks" | "impressions">("clicks");
+  const synced = view.filter((d) => Array.isArray(d.terms));
+  if (!synced.length)
+    return (
+      <p>
+        搜索词尚未同步。请在下方生成新版脚本，替换 Google Ads
+        原有脚本并运行一次。
+      </p>
+    );
+  const rows = synced.flatMap((d) => d.terms ?? []);
+  const matches = (sum(rows) as Term[])
+    .filter(
+      (r) =>
+        (!clicked || r.clicks > 0) &&
+        [r.name, r.campaign, r.adGroup].some((v) =>
+          v.toLowerCase().includes(word.trim().toLowerCase()),
+        ),
+    )
+    .sort((a, b) => b[sort] - a[sort] || b.cost - a.cost);
+  const total = sum(matches, true)[0];
+  return (
+    <>
+      <p>
+        搜索词已覆盖 {synced.length}/{view.length} 天 · 截至 {synced[0].day} ·
+        最近更新{" "}
+        {new Date(synced[0].terms_synced_at ?? "").toLocaleString("zh-CN")}
+      </p>
+      {synced.some((d) => d.synced_at !== d.terms_synced_at) && (
+        <p>部分搜索词数据早于广告系列数据，请确认已使用新版脚本。</p>
+      )}
+      <p>
+        仅含 Google
+        披露的标准购物广告搜索词。按广告系列和广告组统计，无法直接归因到单款商品。合计可能低于广告系列总计。
+      </p>
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: 12,
+          alignItems: "center",
+        }}
+      >
+        <input
+          type="search"
+          placeholder="搜索词、广告系列或广告组"
+          value={word}
+          onChange={(e) => W(e.target.value)}
+        />
+        <label>
+          <input
+            type="checkbox"
+            checked={clicked}
+            onChange={(e) => C(e.target.checked)}
+          />{" "}
+          仅有点击
+        </label>
+        <select
+          aria-label="降序排列"
+          value={sort}
+          onChange={(e) => T(e.target.value as typeof sort)}
+        >
+          <option value="clicks">点击最多</option>
+          <option value="cost">费用最高</option>
+          <option value="impressions">展示最多</option>
+        </select>
+      </div>
+      {!rows.length ? (
+        <p>已同步，所选日期没有可报告的搜索词。</p>
+      ) : !total ? (
+        <p>没有匹配的搜索词，请调整筛选条件。</p>
+      ) : (
+        <>
+          <p>
+            筛选结果 · {matches.length} 条 · 展示 {fmt(total.impressions)} ·
+            点击 {fmt(total.clicks)} · 费用 {fmt(total.cost)} {view[0].currency}{" "}
+            · 转化 {fmt(total.orders)}
+          </p>
+          <div style={{ overflow: "auto", maxHeight: "60vh" }}>
+            <table style={{ minWidth: 850 }}>
+              <thead>
+                <tr>
+                  {[
+                    "搜索词",
+                    "广告系列 / 广告组",
+                    "展示",
+                    "点击",
+                    "CTR",
+                    "费用",
+                    "CPC",
+                    "转化",
+                    "转化价值",
+                    "ROAS",
+                  ].map((h) => (
+                    <th key={h}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {matches.map((r) => (
+                  <tr key={r.id}>
+                    <td style={{ whiteSpace: "normal", minWidth: 160 }}>
+                      {r.name}
+                    </td>
+                    <td>
+                      {r.campaign}
+                      <br />
+                      <small>{r.adGroup}</small>
+                    </td>
+                    <td>{fmt(r.impressions)}</td>
+                    <td>{fmt(r.clicks)}</td>
+                    <td>
+                      {r.impressions
+                        ? fmt((r.clicks * 100) / r.impressions) + "%"
+                        : "—"}
+                    </td>
+                    <td>{fmt(r.cost)}</td>
+                    <td>{r.clicks ? fmt(r.cost / r.clicks) : "—"}</td>
+                    <td>{fmt(r.orders)}</td>
+                    <td>{fmt(r.revenue)}</td>
+                    <td>{r.cost ? fmt(r.revenue / r.cost) + "×" : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+export function Ads({ search = false }: { search?: boolean }) {
   const [days, set] = useState<Day[]>([]),
     [account, A] = useState(""),
     [input, I] = useState(""),
@@ -119,6 +255,7 @@ export function Ads() {
     }
     const list: Day[] = data ?? [];
     set(list);
+    I((old) => old || list[0]?.customer || "");
     A((old) => old || list[0]?.customer || "");
     M(list.length ? "" : "等待首次同步");
   }, []);
@@ -176,7 +313,10 @@ export function Ads() {
         minWidth: 0,
       }}
     >
-      <button type="button" onClick={refresh}>刷新数据</button>　{msg}
+      <button type="button" onClick={refresh}>
+        刷新数据
+      </button>
+      　{msg}
       {last && (
         <>
           <p>
@@ -200,15 +340,21 @@ export function Ads() {
             上次同步 {new Date(last.synced_at).toLocaleString("zh-CN")} · 转化按
             Google Ads 主要转化统计
           </p>
-          <h3>广告系列</h3>
-          <Report total rows={view.flatMap((d) => d.campaigns)} />
-          <h3>购物商品</h3>
-          <p>商品展示与广告展示口径不同，请分开查看。</p>
-          <Report rows={view.flatMap((d) => d.products)} />
+          {search ? (
+            <Terms key={account} view={view} />
+          ) : (
+            <>
+              <h3>广告系列</h3>
+              <Report total rows={view.flatMap((d) => d.campaigns)} />
+              <h3>购物商品</h3>
+              <p>商品展示与广告展示口径不同，请分开查看。</p>
+              <Report rows={view.flatMap((d) => d.products)} />
+            </>
+          )}
         </>
       )}
-      <details open={!last}>
-        <summary>设置每日同步</summary>
+      <details open={!last || (search && !view.some((d) => d.terms))}>
+        <summary>设置每日同步 · 含搜索词</summary>
         <p>
           在 LetLetter 广告系列所在的 Google Ads 账号核对客户 ID。每天覆盖最近
           30 个完整自然日，所有授权 Hub 成员可查看。
@@ -228,7 +374,7 @@ export function Ads() {
           <>
             <p>
               脚本含写入密钥，请勿分享。Google Ads → 工具 → 批量操作 → 脚本 →
-              新建，替换全部代码，授权、运行并设为每天。
+              打开原同步脚本，替换全部代码，保存并运行，确认每天执行。
             </p>
             <textarea
               readOnly
@@ -237,7 +383,8 @@ export function Ads() {
               value={script}
               onFocus={(e) => e.target.select()}
             />
-            <button type="button"
+            <button
+              type="button"
               onClick={() =>
                 navigator.clipboard.writeText(script).then(
                   () => M("已复制"),
