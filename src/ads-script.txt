@@ -27,11 +27,39 @@ function main() {
  }
  read(false);
  read(true);
+ let termCount=0;
+ try {
+  const results=AdsApp.search("SELECT segments.date, campaign.id, campaign.name, ad_group.id, ad_group.name, search_term_view.search_term, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value FROM search_term_view WHERE segments.date BETWEEN '"+dates[0]+"' AND '"+dates[29]+"' AND campaign.advertising_channel_type = 'SHOPPING'");
+  dates.forEach(day=>{days[day].terms=[];});
+  while(results.hasNext()){
+   const row=results.next(), m=row.metrics, name=row.searchTermView.searchTerm;
+   days[row.segments.date].terms.push({
+    id:JSON.stringify([String(row.campaign.id),String(row.adGroup.id),name]),
+    name:name,campaign:row.campaign.name,adGroup:row.adGroup.name,
+    cost:Number(m.costMicros||0)/1000000,clicks:Number(m.clicks||0),
+    impressions:Number(m.impressions||0),orders:Number(m.conversions||0),revenue:Number(m.conversionsValue||0)
+   });
+   termCount++;
+  }
+  Logger.log("Shopping search term rows: "+termCount);
+ } catch(error) {
+  dates.forEach(day=>{delete days[day].terms;});
+  termCount=-1;
+  Logger.log("Search report failed: "+String(error).slice(0,350));
+ }
  if(AdsApp.getExecutionInfo().isPreview()){Logger.log("Preview OK. Run to sync.");return;}
- const result=UrlFetchApp.fetch("https://yqdmbgfmjzlwvkvxkqev.supabase.co/rest/v1/rpc/ll_ads_ingest",{
+ function send(){ return UrlFetchApp.fetch("https://yqdmbgfmjzlwvkvxkqev.supabase.co/rest/v1/rpc/ll_ads_ingest",{
  method:"post",headers:{apikey:"__PUBLIC__"},contentType:"application/json",followRedirects:false,muteHttpExceptions:true,
  payload:JSON.stringify({p_customer:customer,p_token:"__TOKEN__",p_currency:account.getCurrencyCode(),p_zone:zone,p_days:Object.values(days)})
  });
+ }
+ let result=send();
+ if(termCount>=0 && [400,413].includes(result.getResponseCode())){
+  dates.forEach(day=>{delete days[day].terms;});
+  termCount=-1;
+  result=send();
+ }
  if(result.getResponseCode()!==200||Number(result.getContentText())!==30)throw Error("Sync failed HTTP "+result.getResponseCode());
+ if(termCount<0)throw Error("Campaigns and products synced; search terms failed. Check query or batch size.");
  Logger.log("Synced 30 days through "+dates[29]);
 }
