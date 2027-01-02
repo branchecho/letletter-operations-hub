@@ -19,6 +19,17 @@ class Check(unittest.TestCase):
             c.run()
             for call in request.call_args_list[1:]:
                 self.assertTrue(json.loads(call.args[1])['query'].startswith('query '))
+        for scope in ['read_products,read_metaobjects', 'write_products,read_metaobjects',
+                      'read_products,read_metaobjects,write_products']:
+            handles = set(scope.split(',')) | {'read_products'}
+            grant = dict(identity, currentAppInstallation=dict(accessScopes=[dict(handle=h) for h in handles]))
+            with patch.object(c, 'request', side_effect=[dict(auth, scope=scope), grant]) as req:
+                query = c.connect(require_objects=True)
+                with self.assertRaises(c.Failure):
+                    query('mutation Test { x }')
+                self.assertEqual(req.call_count, 2)
+        with patch.object(c, 'request', return_value=dict(auth, scope='read_products,read_metaobjects,write_orders')), self.assertRaises(c.Failure):
+            c.connect(require_objects=True)
         for bad in [[dict(auth, scope='write_products')], [auth, dict(identity, shop=dict(myshopifyDomain='other'))],
                     [auth, identity, dict(products=dict(nodes=[]))]]:
             with patch.object(c, 'request', side_effect=bad), self.assertRaises(c.Failure):
