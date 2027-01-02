@@ -74,3 +74,39 @@ export function feed(rows: Offer[], group: (row: Offer) => Group) {
     ].join("\r\n") + "\r\n"
   );
 }
+
+export const productId = (p: Offer) =>
+  /^shopify_zz_(\d+)_\d+$/i.exec(p.offer)?.[1] ?? p.offer;
+export const single = (p: Offer) => /\/\s*[a-z]\s*$/i.test(p.title ?? "");
+export function catalog<T extends Offer>(
+  rows: T[],
+  rules: Record<string, string>,
+  choices: Record<string, string> = {},
+) {
+  const byProduct = new Map<string, T[]>();
+  for (const p of rows) {
+    const id = productId(p);
+    if (!byProduct.has(id)) byProduct.set(id, []);
+    byProduct.get(id)!.push(p);
+  }
+  const representatives: T[] = [];
+  for (const [id, list] of byProduct) {
+    function rank(p: T) {
+      const g = rules[p.offer] || classify(p);
+      return (
+        (g === "Priority" ? 100 : 0) +
+        (choices[id] === p.offer ? 50 : 0) +
+        (rules[p.offer] && g !== unassigned && g !== "Single Letters"
+          ? 20
+          : 0) +
+        (/full alphabet set/i.test(p.title ?? "") ? 10 : single(p) ? 0 : 1)
+      );
+    }
+    representatives.push(
+      list.reduce((a, b) =>
+        rank(b) > rank(a) || (rank(b) === rank(a) && b.offer < a.offer) ? b : a,
+      ),
+    );
+  }
+  return { byProduct, representatives };
+}
