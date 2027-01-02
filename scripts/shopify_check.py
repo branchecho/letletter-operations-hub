@@ -67,12 +67,20 @@ def connect(require_objects=False):
     auth = request('/admin/oauth/access_token', urlencode(dict(
         grant_type='client_credentials', client_id=cid, client_secret=secret)),
         {'Content-Type': 'application/x-www-form-urlencoded'})
-    scopes = set(auth.get('scope', '').split(','))
+    def effective(values):
+        result = {v.strip() for v in values}
+        if 'write_products' in result:
+            result.add('read_products')
+        return result
+
+    scopes = effective(auth.get('scope', '').split(','))
     require(auth.get('access_token') and 'read_products' in scopes and
-            scopes <= {'read_products', 'read_metaobjects'}, 'SCOPE_MISMATCH')
+            scopes <= {'read_products', 'read_metaobjects', 'write_products'} and
+            ('write_products' not in scopes or 'read_metaobjects' in scopes), 'SCOPE_MISMATCH')
     require(not require_objects or 'read_metaobjects' in scopes, 'MISSING_READ_METAOBJECTS')
 
     def query(document, variables=None):
+        require(document.lstrip().startswith("query ") and "mutation" not in document.lower(), "READ_ONLY")
         return request('/admin/api/' + VERSION + '/graphql.json',
                        json.dumps({'query': document, 'variables': variables or {}}),
                        {'Content-Type': 'application/json',
@@ -80,7 +88,7 @@ def connect(require_objects=False):
 
     result = query(IDENTITY)
     require(result['shop']['myshopifyDomain'] == DOMAIN, 'WRONG_STORE')
-    require({s['handle'] for s in result['currentAppInstallation']['accessScopes']} ==
+    require(effective(s['handle'] for s in result['currentAppInstallation']['accessScopes']) ==
             scopes, 'UNEXPECTED_GRANT')
     print('PASS store, API version and read_products')
     return query
