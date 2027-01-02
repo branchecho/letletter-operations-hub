@@ -1,4 +1,3 @@
-import { AdGroups } from "./AdGroups";
 import { useCallback, useEffect, useState } from "react";
 import { db } from "./client";
 import template from "./ads-script.txt?raw";
@@ -318,7 +317,6 @@ export function Ads({ search = false }: { search?: boolean }) {
         刷新数据
       </button>
       　{msg}
-      {!search && <AdGroups />}
       {last && (
         <>
           <p>
