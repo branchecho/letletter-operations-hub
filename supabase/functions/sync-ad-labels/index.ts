@@ -37,20 +37,22 @@ Deno.serve(async (req) => {
       error,
     } = await client.auth.getUser(authorization.slice(7));
     if (error || !user || user.is_anonymous) return reply("请重新登录");
-    const { items, version } = (await req.json()) as {
+    const { items, version, action } = (await req.json()) as {
+      action?: string;
       items: Entry[];
       version: string;
     };
+    const inspect = action === "inspect";
+    if (action !== undefined && !inspect) return reply("无效操作");
     if (
       !Array.isArray(items) ||
       !items.length ||
-      items.length > 25 ||
+      items.length > (inspect ? 50 : 25) ||
       new Set(items.map((x) => x.offer)).size !== items.length ||
       items.some(
         (x) =>
           !/^shopify_ZZ_\d+_\d+$/.test(x.offer) ||
-          typeof x.label !== "string" ||
-          !validLabel(x.label),
+          (!inspect && (typeof x.label !== "string" || !validLabel(x.label))),
       )
     )
       return reply("请选择 1–25 个有效变体");
@@ -91,9 +93,10 @@ Deno.serve(async (req) => {
           !p.id?.startsWith("accounts/5920916704/") ||
           p.feedLabel !== "USD_106338910515" ||
           p.language !== "en" ||
-          p.customLabels?.length !== 5 ||
-          p.customLabels[0] !== x.previous ||
-          (saved.plan.rules[x.offer] || classify(p)) !== x.label
+          (!inspect &&
+            (p.customLabels?.length !== 5 ||
+              p.customLabels[0] !== x.previous ||
+              (saved.plan.rules[x.offer] || classify(p)) !== x.label))
         );
       })
     )
@@ -138,6 +141,20 @@ Deno.serve(async (req) => {
     const read = async (): Promise<Variant[]> =>
       (await gql(query, { ids })).nodes;
     const nodes = await read();
+    if (inspect) {
+      const states = items.map((x, i) => {
+        const v = nodes[i];
+        const exists =
+          v?.id === ids[i] &&
+          v.product.id === "gid://shopify/Product/" + x.offer.split("_")[2];
+        return {
+          offer: x.offer,
+          active: exists && v.product.status === "ACTIVE",
+          value: exists ? (v.metafield?.value ?? null) : null,
+        };
+      });
+      return Response.json({ ok: true, states }, { headers });
+    }
     const fields = [];
     for (const [i, x] of items.entries()) {
       const v = nodes[i];
