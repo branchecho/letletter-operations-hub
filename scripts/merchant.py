@@ -11,6 +11,7 @@ def read(api, account, start, end):
         yield "products",end,dict(id=p["name"],offer=p["offerId"],url=attrs.get("link"),
             price=attrs.get("price"),salePrice=attrs.get("salePrice"),imageLink=attrs.get("imageLink"),
             feedLabel=p.get("feedLabel"),language=p.get("contentLanguage"),
+            customLabels=[attrs.get(f"customLabel{i}") for i in range(5)],
             title=attrs.get("title"),destinations=status.get("destinationStatuses",[]),
             issues=status.get("itemLevelIssues",[]))
     detail = list(organic(api, base, start, end, links))
