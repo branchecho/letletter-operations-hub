@@ -7,7 +7,26 @@ export const groups = [
   "Embroidery",
   "Others",
 ] as const;
-export type Group = (typeof groups)[number];
+export type Group = string;
+export const unassigned = "未分组";
+export function validLabel(value: string) {
+  return (
+    /^[\p{L}\p{N}][\p{L}\p{N} &_.()-]{0,99}$/u.test(value) &&
+    !["pilot", unassigned, "所有商品", "本次测试"].includes(value.toLowerCase())
+  );
+}
+export function moveGroup(
+  rules: Record<string, string>,
+  from: string,
+  to: string,
+) {
+  return Object.fromEntries(
+    Object.entries(rules).map(([id, value]) => [
+      id,
+      value === from ? to : value,
+    ]),
+  );
+}
 export type Offer = {
   offer: string;
   title: string | null;
@@ -45,7 +64,7 @@ export function feed(rows: Offer[], group: (row: Offer) => Group) {
         if (
           !/^shopify_zz_\d+_\d+$/.test(id) ||
           ids.has(id) ||
-          !groups.includes(g) ||
+          !validLabel(g) ||
           status(row, g) === "标签冲突"
         )
           throw Error("存在重复、冲突或无效 ID");
