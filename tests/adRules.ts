@@ -51,3 +51,21 @@ test("one global representative before filtering and search",()=>{
  assert.deepEqual(catalog([set,a],{[a.offer]:"Priority"}).representatives,[a])
  assert.deepEqual(catalog([a,b],{},{"12":set.offer}).representatives,[a,b])
 })
+import {difference,groups} from "../src/adRules"
+test("only safe changes qualify, independently of Merchant lag",()=>{
+ const p={...sample,customLabels:[null,null,null,null,null]}
+ const live={offer:p.offer,active:true,value:"Priority"}
+ assert.ok(groups.includes("Excluded"))
+ assert.equal(difference(p,"Priority",live),"已匹配")
+ assert.equal(difference(p,"Excluded",live),"两端不一致")
+ assert.equal(difference(p,"Excluded",{...live,value:null}),"待写入")
+ assert.equal(difference(p,"Priority",{...live,active:false}),"不可用")
+ assert.equal(difference(p,unassigned,live),"未分组")
+ assert.equal(difference(p,"Priority"),"未核验")
+ assert.equal(difference(sample,"Excluded",live),"快照不完整")
+})
+test("excluding a sibling does not displace the full set",()=>{
+ const a={offer:"shopify_ZZ_1_1",title:"Letters / A"}
+ const set={...sample,title:"Full Alphabet Set"}
+ assert.deepEqual(catalog([a,set],{[a.offer]:"Excluded"}).representatives,[set])
+})
