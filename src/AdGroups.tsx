@@ -21,6 +21,19 @@ const productHref = (gid: string) =>
   "https://admin.shopify.com/store/qhazc0-sn/products/" + id(gid);
 const href = (v: Variant) =>
   productHref(v.product.id) + "/variants/" + id(v.id);
+function summarizeLabels(items: Variant[]) {
+  const result = new Map<string, Map<string, string[]>>();
+  for (const v of items) {
+    const k = label(v);
+    if (!k) continue;
+    const tags = result.get(v.product.id) ?? new Map<string, string[]>();
+    const specs = tags.get(k) ?? [];
+    specs.push(/full alphabet set/i.test(v.title) ? "A–Z 套装" : short(v));
+    tags.set(k, specs);
+    result.set(v.product.id, tags);
+  }
+  return result;
+}
 function group(items: Variant[]) {
   const products = new Map<string, Variant[]>();
   for (const v of items) {
@@ -105,6 +118,7 @@ export function AdGroups() {
       stopped = true;
     };
   }, [revision]);
+  const summaries = summarizeLabels(items);
   const counts = new Map<string, Set<string>>();
   for (const v of items) {
     const k = label(v);
@@ -196,7 +210,7 @@ export function AdGroups() {
           <thead>
             <tr>
               <th>商品</th>
-              <th>Shopify 标签</th>
+              <th>匹配规格的标签</th>
               <th>匹配规格</th>
               <th>操作</th>
             </tr>
@@ -204,6 +218,7 @@ export function AdGroups() {
           <tbody>
             {products.slice(0, limit).map((vs) => {
               const p = vs[0].product;
+              const tags = summaries.get(p.id);
               return (
                 <tr key={p.id}>
                   <td style={{ maxWidth: 320 }}>
@@ -233,6 +248,31 @@ export function AdGroups() {
                           ? "草稿"
                           : p.status}
                     </small>
+                    {tags && (
+                      <div
+                        style={{
+                          clear: "both",
+                          fontSize: 13,
+                          color: "#69319c",
+                          paddingTop: 6,
+                        }}
+                      >
+                        同款已设置{loading ? "（读取中）" : ""}：
+                        {Array.from(tags, ([name, specs]) => (
+                          <span
+                            key={name}
+                            title={specs.join("、")}
+                            style={{ display: "inline-block", marginRight: 8 }}
+                          >
+                            {name}（
+                            {specs.length === 1
+                              ? specs[0]
+                              : specs.length + " 个规格"}
+                            ）
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </td>
                   <td>
                     {[...new Set(vs.map((v) => label(v) || "未设置"))].join(
