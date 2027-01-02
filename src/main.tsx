@@ -330,7 +330,7 @@ function App({ user, logout }: { user: string; logout: () => void }) {
               {active&&ids.map(i=>{
                 const name=Object.keys(menu)[i];
                 const current=name===group;
-                const children=i===9?["广告系列与商品","搜索词报告","商品自动分组"]:menu[name];
+                const children=i===9?["广告系列与商品","搜索词报告","Shopify 标签"]:menu[name];
                 const channel=[2,3,4,5].includes(i);
                 return <div key={name}>
                   {(channel||i===8)&&<a href={"#/"+i+"/0"} className={current?"child on":"child"} style={{fontWeight:600}}>{name}</a>}
@@ -350,7 +350,7 @@ function App({ user, logout }: { user: string; logout: () => void }) {
           <button type="button" className="mobile" onClick={() => O(!open)}>
             <Menu />
           </button>
-          <h2>{a==="9"&&b==="2"?"Google Ads · 商品自动分组":a==="9"&&b==="1"?"Google Ads · 搜索词报告":title}</h2>
+          <h2>{a==="9"&&b==="2"?"Google Ads · Shopify 标签":a==="9"&&b==="1"?"Google Ads · 搜索词报告":title}</h2>
           <em>{live ? "真实数据" : "演示数据"}</em>
           {!live && (
             <>
