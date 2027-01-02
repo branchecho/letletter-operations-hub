@@ -17,11 +17,10 @@ const id = (gid: string) => gid.split("/").pop();
 const label = (p: Variant) => p.metafield?.value ?? "";
 const short = (v: Variant) =>
   v.title === "Default Title" ? "默认规格" : v.title;
+const productHref = (gid: string) =>
+  "https://admin.shopify.com/store/qhazc0-sn/products/" + id(gid);
 const href = (v: Variant) =>
-  "https://admin.shopify.com/store/qhazc0-sn/products/" +
-  id(v.product.id) +
-  "/variants/" +
-  id(v.id);
+  productHref(v.product.id) + "/variants/" + id(v.id);
 function group(items: Variant[]) {
   const products = new Map<string, Variant[]>();
   for (const v of items) {
@@ -199,6 +198,7 @@ export function AdGroups() {
               <th>商品</th>
               <th>Shopify 标签</th>
               <th>匹配规格</th>
+              <th>操作</th>
             </tr>
           </thead>
           <tbody>
@@ -257,6 +257,17 @@ export function AdGroups() {
                         ))}
                       </details>
                     )}
+                  </td>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    <a
+                      href={productHref(p.id)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`编辑商品 ${p.title}（新标签页）`}
+                      style={{ color: "#7836b4" }}
+                    >
+                      编辑商品 ↗
+                    </a>
                   </td>
                 </tr>
               );
