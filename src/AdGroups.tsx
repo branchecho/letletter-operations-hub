@@ -399,7 +399,7 @@ export function AdGroups() {
     let cancelled = false;
     const timer = setTimeout(async () => {
       const ids: string[] = JSON.parse(pageIds);
-      checkMsg("正在读取 Shopify…");
+      checkMsg(tick ? "正在刷新 Shopify…" : "正在读取 Shopify…");
       try {
         for (let i = 0; i < ids.length; i += 50) {
           const states = await inspect(ids.slice(i, i + 50), version);
