@@ -134,7 +134,7 @@ export function AdGroups() {
       <button type="button" disabled={busy} onClick={read}>
         读取最新快照
       </button>{" "}
-      <span role="status">{msg}</span>
+      <output>{msg}</output>
       {rows.length > 0 && (
         <>
           <p>
