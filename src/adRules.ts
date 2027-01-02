@@ -1,4 +1,5 @@
 export const groups = [
+  "Excluded",
   "Priority",
   "Old English",
   "Stickers",
@@ -96,7 +97,10 @@ export function catalog<T extends Offer>(
       return (
         (g === "Priority" ? 100 : 0) +
         (choices[id] === p.offer ? 50 : 0) +
-        (rules[p.offer] && g !== unassigned && g !== "Single Letters"
+        (rules[p.offer] &&
+        g !== unassigned &&
+        g !== "Excluded" &&
+        g !== "Single Letters"
           ? 20
           : 0) +
         (/full alphabet set/i.test(p.title ?? "") ? 10 : single(p) ? 0 : 1)
@@ -109,4 +113,15 @@ export function catalog<T extends Offer>(
     );
   }
   return { byProduct, representatives };
+}
+
+export type Live = { offer: string; active: boolean; value: string | null };
+export function difference(p: Offer, g: string, state?: Live) {
+  if (!state || state.offer !== p.offer) return "未核验";
+  if (!state.active) return "不可用";
+  if (g === unassigned) return "未分组";
+  if (state.value === g) return "已匹配";
+  if (p.customLabels?.length !== 5) return "快照不完整";
+  if (state.value !== p.customLabels[0]) return "两端不一致";
+  return "待写入";
 }
