@@ -1,3 +1,4 @@
+import { AdGroups } from "./AdGroups";
 import { Ads } from "./Ads";
 import { Live } from "./Live";
 import { Metafields } from "./Metafields";
@@ -329,7 +330,7 @@ function App({ user, logout }: { user: string; logout: () => void }) {
               {active&&ids.map(i=>{
                 const name=Object.keys(menu)[i];
                 const current=name===group;
-                const children=i===9?["广告系列与商品","搜索词报告"]:menu[name];
+                const children=i===9?["广告系列与商品","搜索词报告","商品自动分组"]:menu[name];
                 const channel=[2,3,4,5].includes(i);
                 return <div key={name}>
                   {(channel||i===8)&&<a href={"#/"+i+"/0"} className={current?"child on":"child"} style={{fontWeight:600}}>{name}</a>}
@@ -349,7 +350,7 @@ function App({ user, logout }: { user: string; logout: () => void }) {
           <button type="button" className="mobile" onClick={() => O(!open)}>
             <Menu />
           </button>
-          <h2>{a==="9"&&b==="1"?"Google Ads · 搜索词报告":title}</h2>
+          <h2>{a==="9"&&b==="2"?"Google Ads · 商品自动分组":a==="9"&&b==="1"?"Google Ads · 搜索词报告":title}</h2>
           <em>{live ? "真实数据" : "演示数据"}</em>
           {!live && (
             <>
@@ -367,7 +368,7 @@ function App({ user, logout }: { user: string; logout: () => void }) {
         {a === "7" && (b === "5" || (live && b==="2")) ? (
           <Metafields live={live} />
         ) : live ? (
-          a === "9" ? <Ads search={b==="1"} /> : <Live route={route} />
+          a === "9" && b === "2" ? <AdGroups /> : a === "9" ? <Ads search={b==="1"} /> : <Live route={route} />
         ) : (import.meta.env.DEV || import.meta.env.MODE==="local-preview") &&
           b === "preview" &&
           (a === "8" || a === "1") ? (

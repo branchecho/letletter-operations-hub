@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { db } from "./client";
 import {
   classify,
-  groups,
+  groups as defaults,
+  unassigned,
+  validLabel,
+  moveGroup,
   feed,
   status,
   pilot,
@@ -11,27 +14,47 @@ import {
 } from "./adRules";
 const scope = "USD_106338910515";
 const key = "ll.ads.groups.5920916704." + scope;
-function draft(): Record<string, Group> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(key) || "{}");
-    return Object.fromEntries(
-      Object.entries(raw).filter(([, v]) => groups.includes(v as Group)),
-    ) as Record<string, Group>;
-  } catch {
-    return {};
-  }
+type Plan = { custom: string[]; rules: Record<string, string> };
+function draft(): Plan {
+  const raw = JSON.parse(localStorage.getItem(key) || "{}");
+  const custom: string[] = Array.isArray(raw.custom)
+    ? raw.custom.filter((v: unknown) => typeof v === "string" && validLabel(v))
+    : [];
+  const allowed = new Set<string>([...defaults, ...custom, unassigned]);
+  return {
+    custom,
+    rules: Object.fromEntries(
+      Object.entries(raw.rules || raw).filter(([, v]) =>
+        allowed.has(String(v)),
+      ),
+    ) as Record<string, string>,
+  };
 }
 export function AdGroups() {
+  const [plan, change] = useState(() => {
+    try {
+      return draft();
+    } catch {
+      return null;
+    }
+  });
+  const { custom, rules } = plan ?? {
+    custom: [],
+    rules: {} as Record<string, string>,
+  };
+  const groups = [...defaults, ...custom];
+  const [name, edit] = useState("");
+  const [note, notify] = useState("");
   const [rows, set] = useState<Offer[]>([]);
   const [msg, info] = useState("");
   const [busy, loading] = useState(false);
   const [q, query] = useState("");
-  const [filter, choose] = useState("pilot");
-  const [rules, change] = useState(draft);
+  const [filter, choose] = useState("");
+
   const [pick, select] = useState(new Set<string>());
   const [limit, more] = useState(50);
   const [target, assign] = useState<Group>("Priority");
-  async function read() {
+  const read = useCallback(async () => {
     const client = db;
     if (!client) return info("请使用已登录的在线工作台");
     loading(true);
@@ -82,7 +105,10 @@ export function AdGroups() {
     } finally {
       loading(false);
     }
-  }
+  }, []);
+  useEffect(() => {
+    void read();
+  }, [read]);
   const group = (p: Offer) => rules[p.offer] || classify(p);
   const matching = rows.filter(
     (p) =>
@@ -95,20 +121,78 @@ export function AdGroups() {
         .includes(q.trim().toLowerCase()),
   );
   const selected = rows.filter((p) => pick.has(p.offer));
-  function update(reset = false) {
-    const next = { ...rules };
-    for (const p of selected) {
-      if (reset) delete next[p.offer];
-      else next[p.offer] = target;
-    }
+  function switchTo(g: string) {
+    choose(g);
+    query("");
+    more(50);
+    select(new Set());
+    edit("");
+    notify("");
+  }
+  function save(next: Plan, view: string, message: string) {
     try {
+      if (!plan || JSON.stringify(draft()) !== JSON.stringify(plan))
+        return notify("分组已在其他窗口更改或读取失败，请刷新页面。");
       localStorage.setItem(key, JSON.stringify(next));
       change(next);
-      select(new Set());
+      switchTo(view);
+      notify(message);
     } catch {
-      info("本机保存失败");
+      notify("保存失败，请检查浏览器存储。");
     }
   }
+  function manage(action: "add" | "rename" | "delete") {
+    const removing = action === "delete";
+    const next = removing ? unassigned : name.trim();
+    if (action !== "add" && !custom.includes(filter)) return;
+    if (
+      !removing &&
+      (!validLabel(next) ||
+        groups.some((g) => g.toLowerCase() === next.toLowerCase()))
+    )
+      return notify(
+        "请输入不重复的组名，以中文、字母或数字开头，限 100 字，支持空格、&、括号、点、短横线和下划线。",
+      );
+    if (
+      removing &&
+      !window.confirm(
+        "删除分组「" +
+          filter +
+          "」？组内变体将移至未分组，Shopify 商品和 Google 标签不变。",
+      )
+    )
+      return;
+    const updated =
+      action === "add"
+        ? [...custom, next]
+        : custom.flatMap((g) => (g !== filter ? [g] : removing ? [] : [next]));
+    save(
+      {
+        custom: updated,
+        rules: action === "add" ? rules : moveGroup(rules, filter, next),
+      },
+      next,
+      removing
+        ? "分组已删除，原成员已移到未分组。"
+        : "已保存。点击所有商品，勾选变体后移入目标组。",
+    );
+    if (!removing) assign(next);
+    else assign("Priority");
+  }
+  function update(dest: string) {
+    const next = { ...rules };
+    for (const p of selected) {
+      if (!dest) delete next[p.offer];
+      else next[p.offer] = dest;
+    }
+    save(
+      { custom, rules: next },
+      dest,
+      "已更新 " + selected.length + " 个变体。",
+    );
+  }
+  const counts = new Map<string, number>();
+  for (const p of rows) counts.set(group(p), (counts.get(group(p)) || 0) + 1);
   function download() {
     try {
       const url = URL.createObjectURL(
@@ -126,52 +210,97 @@ export function AdGroups() {
     }
   }
   return (
-    <details style={{ marginBlock: 18 }}>
-      <summary>商品自动分组 · Merchant Center 标签核对</summary>
+    <section
+      style={{
+        background: "white",
+        padding: 20,
+        borderRadius: 14,
+        minWidth: 0,
+      }}
+    >
+      <h3>投放分组</h3>
       <p>
         按商品标题和测试清单自动分组。手动调整仅保存在当前浏览器。导出仅包含勾选项，不会修改广告或直接上传。
       </p>
       <button type="button" disabled={busy} onClick={read}>
-        读取最新快照
+        刷新商品快照
       </button>{" "}
       <output>{msg}</output>
       {rows.length > 0 && (
         <>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 8,
+              marginBlock: 16,
+            }}
+          >
+            {["", ...groups, unassigned, "pilot"].map((g) => (
+              <button
+                type="button"
+                key={g}
+                aria-pressed={filter === g}
+                style={
+                  filter === g ? { background: "#7836b4", color: "white" } : {}
+                }
+                onClick={() => switchTo(g)}
+              >
+                {g === "pilot" ? "本次测试" : g || "所有商品"} ·{" "}
+                {g === "pilot"
+                  ? rows.filter((p) => pilot.has(p.offer.toLowerCase())).length
+                  : g
+                    ? counts.get(g) || 0
+                    : rows.length}
+              </button>
+            ))}
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <input
+              value={name}
+              aria-label="组名"
+              placeholder="输入新组名"
+              onChange={(e) => edit(e.target.value)}
+            />
+            <button type="button" onClick={() => manage("add")}>
+              新建分组
+            </button>
+            {custom.includes(filter) && (
+              <>
+                <button type="button" onClick={() => manage("rename")}>
+                  重命名当前组
+                </button>
+                <button type="button" onClick={() => manage("delete")}>
+                  删除当前组
+                </button>
+              </>
+            )}
+          </div>
+          <p>
+            内置组由自动规则维护。选择自建组可改名或删除。移出分组只会把变体移至未分组。
+          </p>
+          <output style={{ color: "#7836b4" }}>{note}</output>
           <p>
             <input
-              placeholder="搜索商品或变体 ID"
+              style={{ width: "min(100%,420px)" }}
+              aria-label="组内搜索"
+              placeholder="在当前组搜索商品名、商品 ID 或变体 ID"
               value={q}
               onChange={(e) => {
                 query(e.target.value);
                 select(new Set());
                 more(50);
               }}
-            />{" "}
-            <select
-              aria-label="筛选分组"
-              value={filter}
-              onChange={(e) => {
-                choose(e.target.value);
-                select(new Set());
-                more(50);
-              }}
-            >
-              <option value="pilot">本次测试</option>
-              <option value="">所有商品</option>
-              {groups.map((g) => (
-                <option key={g} value={g}>
-                  {g} ({rows.filter((p) => group(p) === g).length})
-                </option>
-              ))}
-            </select>
+            />
           </p>
           <p>
-            匹配 {matching.length} · 已选 {pick.size}　
+            匹配 {new Set(matching.map((p) => p.offer.split("_")[2])).size}{" "}
+            款商品 · {matching.length} 个变体 · 已选 {pick.size}　
             <button
               type="button"
               onClick={() => select(new Set(matching.map((p) => p.offer)))}
             >
-              全选匹配项
+              全选匹配项（含未展开）
             </button>{" "}
             <button type="button" onClick={() => select(new Set())}>
               清空选择
@@ -186,17 +315,34 @@ export function AdGroups() {
               <option key={g}>{g}</option>
             ))}
           </select>{" "}
-          <button type="button" disabled={!pick.size} onClick={() => update()}>
-            批量分组
+          <button
+            type="button"
+            disabled={!pick.size}
+            onClick={() => update(target)}
+          >
+            移入所选组
           </button>{" "}
           <button
             type="button"
             disabled={!pick.size}
-            onClick={() => update(true)}
+            onClick={() => update("")}
           >
             恢复自动
           </button>{" "}
-          <button type="button" disabled={!pick.size} onClick={download}>
+          <button
+            type="button"
+            disabled={!pick.size}
+            onClick={() => update(unassigned)}
+          >
+            移出分组
+          </button>{" "}
+          <button
+            type="button"
+            disabled={
+              !pick.size || selected.some((p) => group(p) === unassigned)
+            }
+            onClick={download}
+          >
             导出补充数据源
           </button>
           <p>
@@ -239,7 +385,11 @@ export function AdGroups() {
                       {rules[p.offer] ? " · 手动" : ""}
                     </td>
                     <td>{p.customLabels?.[0] || "—"}</td>
-                    <td>{status(p, group(p))}</td>
+                    <td>
+                      {group(p) === unassigned
+                        ? "不参与导出"
+                        : status(p, group(p))}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -252,6 +402,6 @@ export function AdGroups() {
           )}
         </>
       )}
-    </details>
+    </section>
   );
 }

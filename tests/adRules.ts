@@ -22,3 +22,16 @@ test("distinguish missing snapshot from matching or conflicting labels", () => {
     "id\tcustom_label_0\r\nshopify_ZZ_1_2\tOld English\r\n",
   );
 });
+import {moveGroup,validLabel,unassigned} from "../src/adRules"
+test("custom groups rename and remove without touching other products",()=>{
+ const old={a:"我的新品",b:"Priority",c:"我的新品"}
+ const renamed=moveGroup(old,"我的新品","主推 1")
+ assert.deepEqual(renamed,{a:"主推 1",b:"Priority",c:"主推 1"})
+ assert.deepEqual(moveGroup(renamed,"主推 1",unassigned),{a:unassigned,b:"Priority",c:unassigned})
+ assert.equal(old.a,"我的新品")
+ assert.ok(validLabel("主推 1"))
+ assert.ok(!validLabel("pilot"))
+ assert.ok(!validLabel("=1"))
+ assert.throws(()=>feed([sample],()=>unassigned))
+ assert.match(feed([sample],()=>"主推 1"),/主推 1/)
+})
