@@ -10,8 +10,32 @@ import {
   status,
   pilot,
   type Group,
-  type Offer,
+  type Offer as BaseOffer,
 } from "./adRules";
+type Offer = BaseOffer & { imageLink?: string };
+function Thumbnail({ url }: { url?: string }) {
+  const [failed, fail] = useState(false);
+  if (
+    failed ||
+    !url ||
+    !/^https:\/\/(cdn\.shopify\.com|(?:www\.)?letletter\.com)\//i.test(url)
+  )
+    return <small>暂无图</small>;
+  const image = new URL(url);
+  image.searchParams.set("width", "128");
+  return (
+    <img
+      loading="lazy"
+      width={56}
+      height={56}
+      style={{ objectFit: "contain", borderRadius: 6 }}
+      src={image.href}
+      alt=""
+      referrerPolicy="no-referrer"
+      onError={() => fail(true)}
+    />
+  );
+}
 const scope = "USD_106338910515";
 const key = "ll.ads.groups.5920916704." + scope;
 type Plan = { custom: string[]; rules: Record<string, string> };
@@ -31,13 +55,38 @@ function draft(): Plan {
   };
 }
 export function AdGroups() {
-  const [plan, change] = useState(() => {
+  const [plan, change] = useState<Plan | null>(null);
+  const [version, rev] = useState("");
+  const [saving, lock] = useState(false);
+  const [sync, say] = useState("正在读取云端分组…");
+  const [legacy, legacySet] = useState<Plan | null>(() => {
     try {
-      return draft();
+      const d = draft();
+      return d.custom.length || Object.keys(d.rules).length ? d : null;
     } catch {
       return null;
     }
   });
+  const loadCloud = useCallback(async () => {
+    const client = db;
+    if (!client) return;
+    try {
+      const { data, error } = await client
+        .from("ll_ads_plans")
+        .select("plan,version")
+        .maybeSingle();
+      if (error) throw error;
+      change(data?.plan ?? { custom: [], rules: {} });
+      rev(data?.version ?? "");
+      say("已读取云端分组");
+    } catch {
+      say("云端读取失败，请重试。");
+      change(null);
+    }
+  }, []);
+  useEffect(() => {
+    void loadCloud();
+  }, [loadCloud]);
   const { custom, rules } = plan ?? {
     custom: [],
     rules: {} as Record<string, string>,
@@ -110,7 +159,8 @@ export function AdGroups() {
     void read();
   }, [read]);
   const group = (p: Offer) => rules[p.offer] || classify(p);
-  const matching = rows.filter(
+  const [one, mode] = useState(false);
+  const matches = rows.filter(
     (p) =>
       (!filter ||
         (filter === "pilot"
@@ -120,6 +170,25 @@ export function AdGroups() {
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
   );
+  const reps = new Map<string, Offer>();
+  function score(p: Offer) {
+    return /full alphabet set/i.test(p.title || "")
+      ? 3
+      : /alphabet set|patches set/i.test(p.title || "")
+        ? 2
+        : 1;
+  }
+  for (const p of matches) {
+    const id = p.offer.split("_")[2] || p.offer;
+    const prev = reps.get(id);
+    if (
+      !prev ||
+      score(p) > score(prev) ||
+      (score(p) === score(prev) && p.offer < prev.offer)
+    )
+      reps.set(id, p);
+  }
+  const matching = one ? [...reps.values()] : matches;
   const selected = rows.filter((p) => pick.has(p.offer));
   function switchTo(g: string) {
     choose(g);
@@ -129,17 +198,64 @@ export function AdGroups() {
     edit("");
     notify("");
   }
-  function save(next: Plan, view: string, message: string) {
+  async function save(
+    next: Plan,
+    view: string,
+    message: string,
+    importing = false,
+  ) {
+    const client = db;
+    if (!client || !plan || saving) return;
+    lock(true);
     try {
-      if (!plan || JSON.stringify(draft()) !== JSON.stringify(plan))
-        return notify("分组已在其他窗口更改或读取失败，请刷新页面。");
-      localStorage.setItem(key, JSON.stringify(next));
+      const table = client.from("ll_ads_plans");
+      const op = version
+        ? table
+            .update({ plan: next, version: crypto.randomUUID() })
+            .eq("version", version)
+        : table.insert({ plan: next });
+      const { data, error } = await op.select("version").single();
+      if (error || !data) throw Error();
       change(next);
+      rev(data.version);
       switchTo(view);
+      if (next.custom.includes(view)) assign(view);
+      else if (![...defaults, ...next.custom].includes(target))
+        assign("Priority");
       notify(message);
+      say("已保存到云端");
+      if (importing) {
+        legacySet(null);
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          /* keep backup */
+        }
+      }
     } catch {
-      notify("保存失败，请检查浏览器存储。");
+      say("保存失败或其他设备已更新。请重新读取云端分组后再试。");
+    } finally {
+      lock(false);
     }
+  }
+  function mergeLocal() {
+    if (
+      !legacy ||
+      !plan ||
+      !window.confirm(
+        "将旧浏览器的分组并入云端，同一变体以本机记录为准。确定导入？",
+      )
+    )
+      return;
+    void save(
+      {
+        custom: [...new Set([...custom, ...legacy.custom])],
+        rules: { ...rules, ...legacy.rules },
+      },
+      "",
+      "本机分组已导入。",
+      true,
+    );
   }
   function manage(action: "add" | "rename" | "delete") {
     const removing = action === "delete";
@@ -176,8 +292,6 @@ export function AdGroups() {
         ? "分组已删除，原成员已移到未分组。"
         : "已保存。点击所有商品，勾选变体后移入目标组。",
     );
-    if (!removing) assign(next);
-    else assign("Priority");
   }
   function update(dest: string) {
     const next = { ...rules };
@@ -220,14 +334,38 @@ export function AdGroups() {
     >
       <h3>投放分组</h3>
       <p>
-        按商品标题和测试清单自动分组。手动调整仅保存在当前浏览器。导出仅包含勾选项，不会修改广告或直接上传。
+        同一账号跨设备保存。这里只管理投放计划，不会直接修改 Google 广告或
+        Shopify 商品。
       </p>
       <button type="button" disabled={busy} onClick={read}>
         刷新商品快照
       </button>{" "}
       <output>{msg}</output>
-      {rows.length > 0 && (
-        <>
+      <p>
+        <output>{saving ? "正在保存…" : sync}</output>{" "}
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => {
+            switchTo("");
+            assign("Priority");
+            change(null);
+            void loadCloud();
+          }}
+        >
+          重新读取云端分组
+        </button>{" "}
+        {legacy && (
+          <button type="button" disabled={!plan || saving} onClick={mergeLocal}>
+            导入旧版本机分组
+          </button>
+        )}
+      </p>
+      {rows.length > 0 && plan && (
+        <fieldset
+          disabled={saving}
+          style={{ border: 0, padding: 0, minWidth: 0 }}
+        >
           <div
             style={{
               display: "flex",
@@ -279,6 +417,25 @@ export function AdGroups() {
           <p>
             内置组由自动规则维护。选择自建组可改名或删除。移出分组只会把变体移至未分组。
           </p>
+          <p>
+            <label>
+              <input
+                type="checkbox"
+                checked={one}
+                onChange={(e) => {
+                  mode(e.target.checked);
+                  select(new Set());
+                  more(50);
+                }}
+              />{" "}
+              每款只看一个变体（优先 A–Z 套装）
+            </label>
+          </p>
+          {one && (
+            <p>
+              每款从当前匹配项中选一个，缺少套装时显示一个具体规格。勾选和导出只作用于显示的代表变体，其他变体仍保留原分组。
+            </p>
+          )}
           <output style={{ color: "#7836b4" }}>{note}</output>
           <p>
             <input
@@ -354,6 +511,7 @@ export function AdGroups() {
               <thead>
                 <tr>
                   <th>选择</th>
+                  <th>图片</th>
                   <th>商品 / 变体</th>
                   <th>计划分组</th>
                   <th>Google 标签 0</th>
@@ -374,6 +532,9 @@ export function AdGroups() {
                           select(next);
                         }}
                       />
+                    </td>
+                    <td>
+                      <Thumbnail key={p.imageLink} url={p.imageLink} />
                     </td>
                     <td>
                       {p.title}
@@ -400,7 +561,7 @@ export function AdGroups() {
               显示更多
             </button>
           )}
-        </>
+        </fieldset>
       )}
     </section>
   );
