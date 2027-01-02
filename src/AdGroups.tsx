@@ -8,7 +8,9 @@ import {
   moveGroup,
   feed,
   status,
-  pilot,
+  catalog,
+  productId,
+  single,
   type Group,
   type Offer as BaseOffer,
 } from "./adRules";
@@ -38,7 +40,11 @@ function Thumbnail({ url }: { url?: string }) {
 }
 const scope = "USD_106338910515";
 const key = "ll.ads.groups.5920916704." + scope;
-type Plan = { custom: string[]; rules: Record<string, string> };
+type Plan = {
+  representatives?: Record<string, string>;
+  custom: string[];
+  rules: Record<string, string>;
+};
 function draft(): Plan {
   const raw = JSON.parse(localStorage.getItem(key) || "{}");
   const custom: string[] = Array.isArray(raw.custom)
@@ -91,7 +97,7 @@ export function AdGroups() {
     custom: [],
     rules: {} as Record<string, string>,
   };
-  const groups = [...defaults, ...custom];
+  const groups = [...new Set([...defaults, "Single Letters", ...custom])];
   const [name, edit] = useState("");
   const [note, notify] = useState("");
   const [rows, set] = useState<Offer[]>([]);
@@ -141,14 +147,7 @@ export function AdGroups() {
       if (new Set(list.map((p) => p.offer.toLowerCase())).size !== list.length)
         throw Error();
       set(list);
-      info(
-        day +
-          " · 英文 USD · " +
-          list.length +
-          " 个变体 · 测试商品 " +
-          list.filter((p) => pilot.has(p.offer.toLowerCase())).length +
-          "/3",
-      );
+      info(day + " · 英文 USD · " + list.length + " 个变体");
     } catch {
       info("读取失败或快照不完整，请重新采集后再试。");
     } finally {
@@ -158,40 +157,56 @@ export function AdGroups() {
   useEffect(() => {
     void read();
   }, [read]);
-  const group = (p: Offer) => rules[p.offer] || classify(p);
-  const [one, mode] = useState(false);
-  const matches = rows.filter(
+
+  const { byProduct, representatives } = catalog(
+    rows,
+    rules,
+    plan?.representatives,
+  );
+  const primary = new Set(representatives);
+  const [allVariants, mode] = useState(false);
+  const group = (p: Offer) =>
+    rules[p.offer] ||
+    (!primary.has(p)
+      ? single(p)
+        ? "Single Letters"
+        : unassigned
+      : classify(p));
+  const pendingSingle = (p: Offer) =>
+    group(p) === "Single Letters" && !rules[p.offer];
+  const pool =
+    allVariants || filter === "Single Letters" ? rows : representatives;
+  const matching = pool.filter(
     (p) =>
-      (!filter ||
-        (filter === "pilot"
-          ? pilot.has(p.offer.toLowerCase())
-          : group(p) === filter)) &&
+      (!filter || group(p) === filter) &&
       ((p.title || "") + " " + p.offer)
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
   );
-  const reps = new Map<string, Offer>();
-  function score(p: Offer) {
-    return /full alphabet set/i.test(p.title || "")
-      ? 3
-      : /alphabet set|patches set/i.test(p.title || "")
-        ? 2
-        : 1;
+  const selected = matching.filter((p) => pick.has(p.offer));
+  const priority = representatives.filter((p) => group(p) === "Priority");
+  function designate(p: Offer, v: Offer) {
+    const id = productId(p);
+    const next = { ...rules };
+    if (p !== v) {
+      if (classify(p) === "Priority") next[p.offer] = unassigned;
+      else delete next[p.offer];
+      next[v.offer] = group(p);
+    }
+    void save(
+      {
+        custom,
+        rules: next,
+        representatives: { ...plan?.representatives, [id]: v.offer },
+      },
+      group(p),
+      "代表变体已保存。原 Shopify 标签不会自动清除。",
+    );
   }
-  for (const p of matches) {
-    const id = p.offer.split("_")[2] || p.offer;
-    const prev = reps.get(id);
-    if (
-      !prev ||
-      score(p) > score(prev) ||
-      (score(p) === score(prev) && p.offer < prev.offer)
-    )
-      reps.set(id, p);
-  }
-  const matching = one ? [...reps.values()] : matches;
-  const selected = rows.filter((p) => pick.has(p.offer));
   function switchTo(g: string) {
     choose(g);
+    if (g === "Single Letters") assign(g);
+    else if (target === "Single Letters") assign("Priority");
     query("");
     more(50);
     select(new Set());
@@ -208,6 +223,7 @@ export function AdGroups() {
     if (!client || !plan || saving) return;
     lock(true);
     try {
+      next = { representatives: plan.representatives, ...next };
       const table = client.from("ll_ads_plans");
       const op = version
         ? table
@@ -219,7 +235,7 @@ export function AdGroups() {
       change(next);
       rev(data.version);
       switchTo(view);
-      if (next.custom.includes(view)) assign(view);
+      if (view === "Single Letters" || next.custom.includes(view)) assign(view);
       else if (![...defaults, ...next.custom].includes(target))
         assign("Priority");
       notify(message);
@@ -295,18 +311,47 @@ export function AdGroups() {
   }
   function update(dest: string) {
     const next = { ...rules };
+    if (dest === "Single Letters" && selected.some((p) => !single(p))) {
+      notify("Single Letters 只接受单字母变体。");
+      return;
+    }
+    if (
+      dest &&
+      dest !== unassigned &&
+      dest !== "Single Letters" &&
+      (new Set(selected.map(productId)).size !== selected.length ||
+        selected.some((p) => !primary.has(p)))
+    ) {
+      notify("请在主商品视图展开商品，先设为代表，再移入推广组。");
+      return;
+    }
     for (const p of selected) {
-      if (!dest) delete next[p.offer];
-      else next[p.offer] = dest;
+      if (!dest) {
+        delete next[p.offer];
+        if (plan?.representatives?.[productId(p)] === p.offer) {
+          for (const v of byProduct.get(productId(p)) ?? [])
+            if (classify(v) === "Priority" && next[v.offer] === unassigned)
+              delete next[v.offer];
+        }
+      } else next[p.offer] = dest;
     }
     save(
-      { custom, rules: next },
+      {
+        custom,
+        rules: next,
+        representatives: Object.fromEntries(
+          Object.entries(plan?.representatives ?? {}).filter(
+            ([, id]) => dest || !selected.some((p) => p.offer === id),
+          ),
+        ),
+      },
       dest,
       "已更新 " + selected.length + " 个变体。",
     );
   }
   const counts = new Map<string, number>();
-  for (const p of rows) counts.set(group(p), (counts.get(group(p)) || 0) + 1);
+  for (const p of allVariants ? rows : representatives)
+    counts.set(group(p), (counts.get(group(p)) || 0) + 1);
   const [result, report] = useState("");
   async function pushLabels() {
     if (
@@ -407,6 +452,12 @@ export function AdGroups() {
           disabled={saving}
           style={{ border: 0, padding: 0, minWidth: 0 }}
         >
+          <div style={{ background: "#f6f2fc", padding: 14, borderRadius: 10 }}>
+            {representatives.length} 款商品 · {rows.length} 个变体　｜　Priority
+            计划 {priority.length} 款 · Merchant Center 快照匹配{" "}
+            {priority.filter((p) => status(p, "Priority") === "已匹配").length}{" "}
+            款（非 Ads 实时数据）
+          </div>
           <div
             style={{
               display: "flex",
@@ -415,7 +466,7 @@ export function AdGroups() {
               marginBlock: 16,
             }}
           >
-            {["", ...groups, unassigned, "pilot"].map((g) => (
+            {["", ...groups, unassigned].map((g) => (
               <button
                 type="button"
                 key={g}
@@ -425,12 +476,14 @@ export function AdGroups() {
                 }
                 onClick={() => switchTo(g)}
               >
-                {g === "pilot" ? "本次测试" : g || "所有商品"} ·{" "}
-                {g === "pilot"
-                  ? rows.filter((p) => pilot.has(p.offer.toLowerCase())).length
+                {g || (allVariants ? "所有变体" : "所有商品")} ·{" "}
+                {g === "Single Letters"
+                  ? rows.filter((p) => group(p) === g).length
                   : g
                     ? counts.get(g) || 0
-                    : rows.length}
+                    : allVariants
+                      ? rows.length
+                      : representatives.length}
               </button>
             ))}
           </div>
@@ -462,19 +515,22 @@ export function AdGroups() {
             <label>
               <input
                 type="checkbox"
-                checked={one}
+                checked={allVariants}
                 onChange={(e) => {
                   mode(e.target.checked);
-                  select(new Set());
-                  more(50);
+                  switchTo("");
                 }}
               />{" "}
-              每款只看一个变体（优先 A–Z 套装）
+              显示全部变体
             </label>
           </p>
-          {one && (
+          <p>
+            默认每款展示一个代表变体，优先 A–Z 套装。Single Letters
+            按单字母变体计数。展开商品可更换代表。
+          </p>
+          {filter === "Single Letters" && (
             <p>
-              每款从当前匹配项中选一个，缺少套装时显示一个具体规格。勾选和导出只作用于显示的代表变体，其他变体仍保留原分组。
+              单字母默认不参与同步。如需投放，先移入所选组并保存，再勾选同步。
             </p>
           )}
           <output style={{ color: "#7836b4" }}>{note}</output>
@@ -482,7 +538,7 @@ export function AdGroups() {
             <input
               style={{ width: "min(100%,420px)" }}
               aria-label="组内搜索"
-              placeholder="在当前组搜索商品名、商品 ID 或变体 ID"
+              placeholder="搜索当前列表，查其他规格请勾选显示全部变体"
               value={q}
               onChange={(e) => {
                 query(e.target.value);
@@ -493,12 +549,12 @@ export function AdGroups() {
           </p>
           <p>
             匹配 {new Set(matching.map((p) => p.offer.split("_")[2])).size}{" "}
-            款商品 · {matching.length} 个变体 · 已选 {pick.size}　
+            款商品 · {matching.length} 个变体 · 已选 {selected.length}　
             <button
               type="button"
               onClick={() => select(new Set(matching.map((p) => p.offer)))}
             >
-              全选匹配项（含未展开）
+              全选匹配项（含后续页）
             </button>{" "}
             <button type="button" onClick={() => select(new Set())}>
               清空选择
@@ -515,21 +571,21 @@ export function AdGroups() {
           </select>{" "}
           <button
             type="button"
-            disabled={!pick.size}
+            disabled={!selected.length}
             onClick={() => update(target)}
           >
             移入所选组
           </button>{" "}
           <button
             type="button"
-            disabled={!pick.size}
+            disabled={!selected.length}
             onClick={() => update("")}
           >
             恢复自动
           </button>{" "}
           <button
             type="button"
-            disabled={!pick.size}
+            disabled={!selected.length}
             onClick={() => update(unassigned)}
           >
             移出分组
@@ -537,7 +593,9 @@ export function AdGroups() {
           <button
             type="button"
             disabled={
-              !pick.size || selected.some((p) => group(p) === unassigned)
+              !selected.length ||
+              selected.some((p) => pendingSingle(p)) ||
+              selected.some((p) => group(p) === unassigned)
             }
             onClick={download}
           >
@@ -549,6 +607,7 @@ export function AdGroups() {
               !version ||
               !selected.length ||
               selected.length > 25 ||
+              selected.some((p) => pendingSingle(p)) ||
               selected.some(
                 (p) => group(p) === unassigned || p.customLabels?.length !== 5,
               )
@@ -601,6 +660,32 @@ export function AdGroups() {
                       {p.title}
                       <br />
                       <small>{p.offer}</small>
+                      {primary.has(p) &&
+                        byProduct.get(productId(p))!.length > 1 && (
+                          <details>
+                            <summary
+                              style={{ cursor: "pointer", color: "#7836b4" }}
+                            >
+                              查看 {byProduct.get(productId(p))!.length} 个变体
+                            </summary>
+                            {byProduct.get(productId(p))!.map((v) => (
+                              <p key={v.offer}>
+                                {v.title} · {v.offer.split("_").pop()} · Google{" "}
+                                {v.customLabels?.[0] || "—"}{" "}
+                                {v === p ? (
+                                  "当前代表"
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => designate(p, v)}
+                                  >
+                                    设为代表
+                                  </button>
+                                )}
+                              </p>
+                            ))}
+                          </details>
+                        )}
                     </td>
                     <td>
                       {group(p)}
