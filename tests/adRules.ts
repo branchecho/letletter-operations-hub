@@ -35,3 +35,19 @@ test("custom groups rename and remove without touching other products",()=>{
  assert.throws(()=>feed([sample],()=>unassigned))
  assert.match(feed([sample],()=>"主推 1"),/主推 1/)
 })
+
+import {catalog,single} from "../src/adRules"
+test("one global representative before filtering and search",()=>{
+ const a={offer:"shopify_ZZ_12_1",title:"Chenille / A"}
+ const set={offer:"shopify_ZZ_12_2",title:"Chenille / Full Alphabet Set (A–Z)"}
+ const b={offer:"shopify_ZZ_13_1",title:"Stickers / Blue"}
+ const rows=[a,set,b]
+ assert.deepEqual(catalog(rows,{}).representatives,[set,b])
+ assert.deepEqual(catalog(rows,{[set.offer]:"Priority"}).representatives,[set,b])
+ assert.deepEqual(catalog(rows,{},{"12":a.offer}).representatives,[a,b])
+ assert.equal(catalog(rows,{}).byProduct.get("12")?.length,2)
+ assert.ok(single(a))
+ assert.ok(!single(set))
+ assert.deepEqual(catalog([set,a],{[a.offer]:"Priority"}).representatives,[a])
+ assert.deepEqual(catalog([a,b],{},{"12":set.offer}).representatives,[a,b])
+})
