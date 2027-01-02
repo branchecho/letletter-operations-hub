@@ -307,6 +307,47 @@ export function AdGroups() {
   }
   const counts = new Map<string, number>();
   for (const p of rows) counts.set(group(p), (counts.get(group(p)) || 0) + 1);
+  const [result, report] = useState("");
+  async function pushLabels() {
+    if (
+      !db ||
+      saving ||
+      !version ||
+      selected.length < 1 ||
+      selected.length > 25
+    )
+      return;
+    const items = selected.map((p) => ({
+      offer: p.offer,
+      label: group(p),
+      previous: p.customLabels?.[0] ?? null,
+    }));
+    const replacing = items.filter((x) => x.previous && x.previous !== x.label);
+    if (
+      replacing.length &&
+      !window.confirm(
+        "以下标签将被替换，确认同步本批？\n" +
+          replacing
+            .map((x) => x.offer + " " + x.previous + " → " + x.label)
+            .join("\n"),
+      )
+    )
+      return;
+    lock(true);
+    report("正在核对 Shopify 变体和标签…");
+    try {
+      const { data, error } = await db.functions.invoke("sync-ad-labels", {
+        body: { version, items },
+      });
+      if (error || !data?.message) throw Error();
+      report(data.message);
+      if (data.ok) select(new Set());
+    } catch {
+      report("无法确认写入结果，请检查登录和云端连接后重试。");
+    } finally {
+      lock(false);
+    }
+  }
   function download() {
     try {
       const url = URL.createObjectURL(
@@ -334,8 +375,8 @@ export function AdGroups() {
     >
       <h3>投放分组</h3>
       <p>
-        同一账号跨设备保存。这里只管理投放计划，不会直接修改 Google 广告或
-        Shopify 商品。
+        分组自动保存到云端。勾选变体并点击同步才会写入 Shopify 的 Google 标签
+        0。不会修改出价、价格或库存。
       </p>
       <button type="button" disabled={busy} onClick={read}>
         刷新商品快照
@@ -502,6 +543,26 @@ export function AdGroups() {
           >
             导出补充数据源
           </button>
+          <button
+            type="button"
+            disabled={
+              !version ||
+              !selected.length ||
+              selected.length > 25 ||
+              selected.some(
+                (p) => group(p) === unassigned || p.customLabels?.length !== 5,
+              )
+            }
+            style={{ background: "#7836b4", color: "white" }}
+            onClick={pushLabels}
+          >
+            同步所选到 Shopify（{selected.length}）
+          </button>
+          <p>
+            每批最多 25 个已采集的变体。未分组不会清空 Shopify 标签。Google
+            &amp; YouTube 渠道同步后，请刷新商品快照核对。
+          </p>
+          <output>{result}</output>
           <p>
             仅使用 Custom Label
             0。未采集表示快照不含标签，上传前请核对原值。已有不同标签的商品禁止导出。
